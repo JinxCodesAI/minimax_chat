@@ -9,6 +9,22 @@ async function getApiKey() {
     return config?.value;
 }
 
+// Define the tool schema for structured clarification output
+const CLARIFICATION_TOOL = {
+    name: "provide_clarification",
+    description: "Provide a clarification answer for the user's question about a specific text fragment from the conversation.",
+    input_schema: {
+        type: "object" as const,
+        properties: {
+            answer: {
+                type: "string",
+                description: "A detailed explanation answering the user's clarification question about the selected fragment."
+            }
+        },
+        required: ["answer"]
+    }
+};
+
 export async function POST(request: Request) {
     try {
         const { targetMsgId, fragment, question, contextMessages } = await request.json();
@@ -22,8 +38,7 @@ export async function POST(request: Request) {
             return NextResponse.json({ error: "Missing required clarification fields." }, { status: 400 });
         }
 
-        // Build the system prompt forcing JSON structured output
-        const systemPrompt = "You are a helpful assistant. The user is asking for a clarification on a specific fragment from the previous conversation. You MUST respond in pure JSON format containing only an 'answer' key. Do not include markdown code blocks. Example: {\"answer\": \"Your detailed explanation here.\"}";
+        const systemPrompt = "You are a helpful assistant. The user is asking for a clarification on a specific fragment from the previous conversation. Use the provide_clarification tool to respond with your answer.";
 
         // Prepare context + clarification request
         const messages = contextMessages.map((m: any) => ({ role: m.role, content: m.content }));
@@ -32,7 +47,7 @@ export async function POST(request: Request) {
             content: `I need clarification on the following fragment: "${fragment}". My question is: ${question}`
         });
 
-        // Call Minimax using Anthropic compatible endpoint
+        // Call Minimax with tool_choice forcing the model to use our tool
         const response = await fetch(MINIMAX_URL, {
             method: "POST",
             headers: {
@@ -44,7 +59,9 @@ export async function POST(request: Request) {
                 model: "MiniMax-M2.5-highspeed",
                 max_tokens: 4096,
                 system: systemPrompt,
-                messages: messages
+                messages: messages,
+                tools: [CLARIFICATION_TOOL],
+                tool_choice: { type: "tool", name: "provide_clarification" }
             })
         });
 
@@ -66,20 +83,27 @@ export async function POST(request: Request) {
             return NextResponse.json({ error: "Unexpected API response format" }, { status: 500 });
         }
 
-        const fullText = data.content
-            .filter((c: any) => c.type === 'text' && c.text)
-            .map((c: any) => c.text)
-            .join("");
-
-        const assistantContent = fullText;
-
-        // Parse the JSON. Fallback if the model hallucinated markdown.
+        // Extract the answer from the tool_use content block
         let answerText = "";
-        try {
-            const parsed = JSON.parse(assistantContent.replace(/```json|```/g, "").trim());
-            answerText = parsed.answer || assistantContent;
-        } catch (e) {
-            answerText = assistantContent; // Fallback to raw text if parsing fails
+
+        const toolUseBlock = data.content.find((c: any) => c.type === 'tool_use' && c.name === 'provide_clarification');
+        if (toolUseBlock && toolUseBlock.input && toolUseBlock.input.answer) {
+            answerText = toolUseBlock.input.answer;
+        } else {
+            // Fallback: extract from text blocks if tool_use didn't work
+            console.warn("Tool use block not found, falling back to text extraction");
+            answerText = data.content
+                .filter((c: any) => c.type === 'text' && c.text)
+                .map((c: any) => c.text)
+                .join("");
+
+            // Try to parse as JSON in case model returned JSON in text
+            try {
+                const parsed = JSON.parse(answerText.replace(/```json|```/g, "").trim());
+                if (parsed.answer) answerText = parsed.answer;
+            } catch (e) {
+                // Use raw text as-is
+            }
         }
 
         // Save Clarification to DB
