@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Sidebar from "./components/Sidebar";
 import ChatArea from "./components/ChatArea";
 
@@ -8,8 +8,14 @@ export default function Layout() {
     const [threads, setThreads] = useState<any[]>([]);
     const [currentThreadId, setCurrentThreadId] = useState<string | null>(null);
     const [messages, setMessages] = useState<any[]>([]);
-    const [isSending, setIsSending] = useState(false);
-    const [isClarifying, setIsClarifying] = useState(false);
+    const [sendingThreadIds, setSendingThreadIds] = useState<Set<string>>(new Set());
+    const [clarifyingMsgIds, setClarifyingMsgIds] = useState<Set<string>>(new Set());
+    const currentThreadIdRef = useRef<string | null>(null);
+
+    // Keep ref in sync with state
+    useEffect(() => {
+        currentThreadIdRef.current = currentThreadId;
+    }, [currentThreadId]);
 
     const fetchThreads = async () => {
         const res = await fetch("/api/threads");
@@ -45,23 +51,26 @@ export default function Layout() {
     };
 
     const handleSendMessage = async (content: string) => {
-        if (!currentThreadId) return;
+        const threadId = currentThreadId;
+        if (!threadId) return;
 
-        // Add user message to UI
+        // Optimistic: add user message to UI
         const tempUserId = Date.now().toString();
         const newUserMsg = { id: tempUserId, role: "user", content };
         setMessages((prev) => [...prev, newUserMsg]);
-        setIsSending(true);
+
+        // Track this thread as having an in-flight send
+        setSendingThreadIds(prev => new Set(prev).add(threadId));
 
         try {
             // Save user message to DB
             await fetch("/api/messages", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ threadId: currentThreadId, role: "user", content }),
+                body: JSON.stringify({ threadId, role: "user", content }),
             });
 
-            // Prepare context for AI (Current Thread)
+            // Prepare context for AI
             const allMsgs = [...messages, newUserMsg].map(m => ({
                 role: m.role,
                 content: m.content
@@ -71,29 +80,35 @@ export default function Layout() {
             const res = await fetch("/api/chat", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ messages: allMsgs, threadId: currentThreadId }),
+                body: JSON.stringify({ messages: allMsgs, threadId }),
             });
 
             if (res.ok) {
                 const data = await res.json();
                 const aiContent = data.message.content;
 
-                // Save AI message to DB
+                // Save AI message to DB (always — correctness)
                 await fetch("/api/messages", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ threadId: currentThreadId, role: "assistant", content: aiContent }),
+                    body: JSON.stringify({ threadId, role: "assistant", content: aiContent }),
                 });
 
-                // Refresh thread to get DB IDs and clarifications
-                loadThread(currentThreadId);
+                // Only update UI if still viewing this thread
+                if (currentThreadIdRef.current === threadId) {
+                    loadThread(threadId);
+                }
             } else {
                 alert("Minimax Error. Ensure your API key is configured in Settings.");
             }
         } catch (e) {
             console.error(e);
         } finally {
-            setIsSending(false);
+            setSendingThreadIds(prev => {
+                const next = new Set(prev);
+                next.delete(threadId);
+                return next;
+            });
         }
     };
 
@@ -129,7 +144,8 @@ export default function Layout() {
 
         const contextMsgsToPass = messages.slice(0, msgIndex + 1);
 
-        setIsClarifying(true);
+        // Track this message as having an in-flight clarification
+        setClarifyingMsgIds(prev => new Set(prev).add(messageId));
         try {
             const res = await fetch("/api/clarify", {
                 method: "POST",
@@ -143,13 +159,22 @@ export default function Layout() {
             });
 
             if (res.ok) {
-                // reload thread to get clarifications
-                await loadThread(currentThreadId);
+                const clarification = await res.json();
+                // Optimistic merge: append the new clarification into local state (UX only)
+                setMessages(prev => prev.map(m =>
+                    m.id === messageId
+                        ? { ...m, clarifications: [...(m.clarifications || []), clarification] }
+                        : m
+                ));
             }
         } catch (e) {
             console.error("Failed to clarify", e);
         } finally {
-            setIsClarifying(false);
+            setClarifyingMsgIds(prev => {
+                const next = new Set(prev);
+                next.delete(messageId);
+                return next;
+            });
         }
     };
 
@@ -186,8 +211,8 @@ export default function Layout() {
                     onSendMessage={handleSendMessage}
                     onFork={handleFork}
                     onClarify={handleClarify}
-                    isSending={isSending}
-                    isClarifying={isClarifying}
+                    isSending={sendingThreadIds.has(currentThreadId ?? '')}
+                    clarifyingMsgIds={clarifyingMsgIds}
                 />
             </div>
         </div>
