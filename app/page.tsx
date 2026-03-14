@@ -178,6 +178,23 @@ export default function Layout() {
         }
     };
 
+    const handleDeleteClarification = async (clarificationId: string) => {
+        try {
+            const res = await fetch(`/api/clarify/${clarificationId}`, {
+                method: 'DELETE'
+            });
+
+            if (res.ok) {
+                setMessages(prev => prev.map(m => ({
+                    ...m,
+                    clarifications: m.clarifications?.filter((c: any) => c.id !== clarificationId)
+                })));
+            }
+        } catch (e) {
+            console.error("Failed to delete clarification", e);
+        }
+    };
+
     const handleDeleteThread = async (id: string) => {
         try {
             const res = await fetch(`/api/threads/${id}`, {
@@ -211,6 +228,7 @@ export default function Layout() {
                     onSendMessage={handleSendMessage}
                     onFork={handleFork}
                     onClarify={handleClarify}
+                    onDeleteClarification={handleDeleteClarification}
                     isSending={sendingThreadIds.has(currentThreadId ?? '')}
                     clarifyingMsgIds={clarifyingMsgIds}
                 />

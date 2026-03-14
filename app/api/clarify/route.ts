@@ -25,7 +25,22 @@ const CLARIFICATION_TOOL = {
     }
 };
 
+let sharedEndTime = 0;
+
 export async function POST(request: Request) {
+    /*
+    const now = Date.now();
+    // If we're outside the current window, start a new 10s window
+    if (now > sharedEndTime) {
+        sharedEndTime = (now - now % 10000) + 10000;
+    }
+
+    // Wait until the shared end time
+    const waitMs = sharedEndTime - now;
+    if (waitMs > 0) {
+        await new Promise(resolve => setTimeout(resolve, waitMs));
+    }
+    */
     try {
         const { targetMsgId, fragment, question, contextMessages } = await request.json();
 

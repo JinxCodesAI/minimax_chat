@@ -587,6 +587,26 @@ body {
   background: rgba(255, 255, 255, 0.1);
 }
 
+.delete-btn {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 1.25rem;
+  cursor: pointer;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  transition: all 0.2s;
+}
+
+.delete-btn:hover {
+  color: var(--danger-color);
+  background: rgba(248, 81, 73, 0.1);
+}
+
 .clarification-body {
   padding: 1.5rem;
   overflow-y: auto;

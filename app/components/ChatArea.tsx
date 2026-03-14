@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { Send, GitFork, MessageCircleQuestion } from "lucide-react";
+import { Send, GitFork, MessageCircleQuestion, Trash2 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
@@ -26,6 +26,7 @@ type ChatAreaProps = {
     onSendMessage: (content: string) => void;
     onFork: (messageId: string) => void;
     onClarify: (messageId: string, fragment: string, question: string) => void;
+    onDeleteClarification: (clarificationId: string) => void;
     isSending: boolean;
     clarifyingMsgIds?: Set<string>;
 };
@@ -36,6 +37,7 @@ export default function ChatArea({
     onSendMessage,
     onFork,
     onClarify,
+    onDeleteClarification,
     isSending,
     clarifyingMsgIds
 }: ChatAreaProps) {
@@ -243,8 +245,22 @@ export default function ChatArea({
             {selectedClarification && (
                 <div className="clarification-sidebar">
                     <div className="clarification-header">
+                        <div style={{ display: 'flex', gap: '8px' }}>
+                            <button
+                                onClick={() => {
+                                    if (confirm("Delete this reference?")) {
+                                        onDeleteClarification(selectedClarification.id);
+                                        setSelectedClarification(null);
+                                    }
+                                }}
+                                className="delete-btn"
+                                title="Delete Reference"
+                            >
+                                <Trash2 size={16} />
+                            </button>
+                            <button onClick={() => setSelectedClarification(null)} className="close-btn" title="Close">✕</button>
+                        </div>
                         <h3>Reference</h3>
-                        <button onClick={() => setSelectedClarification(null)} className="close-btn">✕</button>
                     </div>
                     <div className="clarification-body">
                         <div className="c-fragment"><strong>Fragment:</strong><br />"{selectedClarification.fragment}"</div>
