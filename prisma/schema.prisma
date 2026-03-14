@@ -1,0 +1,43 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Config {
+  key   String @id
+  value String
+}
+
+model Thread {
+  id              String   @id @default(uuid())
+  title           String
+  parentId        String?
+  forkedFromMsgId String?
+  messages        Message[]
+  createdAt       DateTime @default(now())
+}
+
+model Message {
+  id             String         @id @default(uuid())
+  threadId       String
+  thread         Thread         @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  role           String
+  content        String
+  sequenceNumber Int
+  clarifications Clarification[]
+  createdAt      DateTime       @default(now())
+}
+
+model Clarification {
+  id          String   @id @default(uuid())
+  targetMsgId String
+  targetMsg   Message  @relation(fields: [targetMsgId], references: [id], onDelete: Cascade)
+  fragment    String
+  question    String
+  answer      String
+  createdAt   DateTime @default(now())
+}

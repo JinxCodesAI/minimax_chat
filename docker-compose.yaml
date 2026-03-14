@@ -1,0 +1,25 @@
+services:
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: minimax_chat
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "11000:3000"
+    environment:
+      DATABASE_URL: postgresql://user:password@db:5432/minimax_chat?schema=public
+    depends_on:
+      - db
+    restart: unless-stopped
+
+volumes:
+  pgdata:
