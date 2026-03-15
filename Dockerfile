@@ -13,7 +13,10 @@ COPY . .
 RUN npx prisma generate
 RUN npm run build
 
+# Add startup script
+RUN chmod +x scripts/start.sh
+
 EXPOSE 3000
 
-# Push Prisma schema to DB at runtime and then start Next.js
-CMD ["sh", "-c", "npx prisma db push && npm run start"]
+# Use startup script to handle migrations and start the app
+CMD ["./scripts/start.sh"]

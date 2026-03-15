@@ -12,11 +12,24 @@ model Config {
   value String
 }
 
+model Profile {
+  id            String   @id @default(uuid())
+  name          String
+  baseUrl       String   @default("https://api.minimax.io/anthropic/v1/messages")
+  apiKey        String
+  modelName     String   @default("MiniMax-M2.5-highspeed")
+  systemMessage String   @default("You are a helpful assistant.")
+  threads       Thread[]
+  createdAt     DateTime @default(now())
+}
+
 model Thread {
   id              String   @id @default(uuid())
   title           String
   parentId        String?
   forkedFromMsgId String?
+  profileId       String?
+  profile         Profile?  @relation(fields: [profileId], references: [id])
   messages        Message[]
   createdAt       DateTime @default(now())
 }
@@ -39,5 +52,6 @@ model Clarification {
   fragment    String
   question    String
   answer      String
+  fragmentEnd Int?
   createdAt   DateTime @default(now())
 }

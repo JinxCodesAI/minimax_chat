@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Plus, MessageSquare, Settings as SettingsIcon, ChevronRight, ChevronDown, Trash2 } from "lucide-react";
+import { Plus, MessageSquare, Settings as SettingsIcon, ChevronRight, ChevronDown, Trash2, X } from "lucide-react";
+import { Profile } from "@/lib/types";
 
 type Thread = {
     id: string;
@@ -13,12 +14,14 @@ type Thread = {
 type SidebarProps = {
     currentThreadId: string | null;
     onSelectThread: (id: string) => void;
-    onNewThread: () => void;
+    onNewThread: (profileId: string) => void;
     onDeleteThread: (id: string) => void;
     threads: Thread[];
+    profiles: Profile[];
+    onClose?: () => void;
 };
 
-export default function Sidebar({ currentThreadId, onSelectThread, onNewThread, onDeleteThread, threads }: SidebarProps) {
+export default function Sidebar({ currentThreadId, onSelectThread, onNewThread, onDeleteThread, threads, profiles, onClose }: SidebarProps) {
     // Build a tree structure
     const buildTree = (threadsList: Thread[], parentId: string | null = null): any[] => {
         return threadsList
@@ -80,10 +83,42 @@ export default function Sidebar({ currentThreadId, onSelectThread, onNewThread, 
         );
     };
 
+    const [selectedProfileId, setSelectedProfileId] = useState<string>("");
+
+    useEffect(() => {
+        if (profiles.length > 0 && !selectedProfileId) {
+            setSelectedProfileId(profiles[0].id);
+        }
+    }, [profiles, selectedProfileId]);
+
     return (
         <aside className="sidebar">
             <div className="sidebar-header">
-                <button onClick={onNewThread} className="new-chat-btn">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', marginBottom: '0.5rem' }}>
+                    <div className="profile-selector-container" style={{ flex: 1 }}>
+                        <label htmlFor="profile-select">Profile:</label>
+                        <select
+                            id="profile-select"
+                            value={selectedProfileId}
+                            onChange={(e) => setSelectedProfileId(e.target.value)}
+                            className="profile-select"
+                        >
+                            {profiles.map(p => (
+                                <option key={p.id} value={p.id}>{p.name}</option>
+                            ))}
+                        </select>
+                    </div>
+                    {onClose && (
+                        <button onClick={onClose} className="close-sidebar-btn" title="Close Sidebar">
+                            <X size={20} />
+                        </button>
+                    )}
+                </div>
+                <button
+                    onClick={() => onNewThread(selectedProfileId)}
+                    className="new-chat-btn"
+                    disabled={!selectedProfileId}
+                >
                     <Plus size={18} />
                     <span>New Chat</span>
                 </button>

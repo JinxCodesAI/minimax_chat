@@ -3,6 +3,8 @@
 import { useState, useEffect, useRef } from "react";
 import Sidebar from "./components/Sidebar";
 import ChatArea from "./components/ChatArea";
+import { Trash2, GitFork } from "lucide-react";
+import { Profile } from "@/lib/types";
 
 export default function Layout() {
     const [threads, setThreads] = useState<any[]>([]);
@@ -10,6 +12,12 @@ export default function Layout() {
     const [messages, setMessages] = useState<any[]>([]);
     const [sendingThreadIds, setSendingThreadIds] = useState<Set<string>>(new Set());
     const [clarifyingMsgIds, setClarifyingMsgIds] = useState<Set<string>>(new Set());
+    const [refiningMsgIds, setRefiningMsgIds] = useState<Set<string>>(new Set());
+    const [profiles, setProfiles] = useState<Profile[]>([]);
+    const [activePane, setActivePane] = useState<'list' | 'chat' | 'reference'>('chat');
+    const [selectedClarification, setSelectedClarification] = useState<any>(null);
+    const [touchStart, setTouchStart] = useState<number | null>(null);
+    const [touchEnd, setTouchEnd] = useState<number | null>(null);
     const currentThreadIdRef = useRef<string | null>(null);
 
     // Keep ref in sync with state
@@ -33,15 +41,26 @@ export default function Layout() {
         }
     };
 
+    const fetchProfiles = async () => {
+        const res = await fetch("/api/profiles");
+        if (res.ok) {
+            setProfiles(await res.json());
+        }
+    };
+
     useEffect(() => {
         fetchThreads();
+        fetchProfiles();
     }, []);
 
-    const handleNewThread = async () => {
+    const handleNewThread = async (profileId?: string) => {
         const res = await fetch("/api/threads", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ title: "New Chat" }),
+            body: JSON.stringify({
+                title: "New Chat",
+                profileId: profileId
+            }),
         });
         if (res.ok) {
             const newThread = await res.json();
@@ -136,7 +155,7 @@ export default function Layout() {
         }
     };
 
-    const handleClarify = async (messageId: string, fragment: string, question: string) => {
+    const handleClarify = async (messageId: string, fragment: string, question: string, fragmentEnd: number) => {
         if (!currentThreadId) return;
 
         const msgIndex = messages.findIndex(m => m.id === messageId);
@@ -154,6 +173,7 @@ export default function Layout() {
                     targetMsgId: messageId,
                     fragment,
                     question,
+                    fragmentEnd,
                     contextMessages: contextMsgsToPass
                 }),
             });
@@ -171,6 +191,50 @@ export default function Layout() {
             console.error("Failed to clarify", e);
         } finally {
             setClarifyingMsgIds(prev => {
+                const next = new Set(prev);
+                next.delete(messageId);
+                return next;
+            });
+        }
+    };
+
+    const handleRefine = async (messageId: string, fragment: string, guidance: string, fragmentEnd: number) => {
+        if (!currentThreadId) return;
+
+        const msgIndex = messages.findIndex(m => m.id === messageId);
+        if (msgIndex === -1) return;
+
+        const contextMsgsToPass = messages.slice(0, msgIndex + 1);
+
+        // Track this message as having an in-flight refinement
+        setRefiningMsgIds(prev => new Set(prev).add(messageId));
+        try {
+            const res = await fetch("/api/refine", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    targetMsgId: messageId,
+                    fragment,
+                    guidance,
+                    fragmentEnd,
+                    contextMessages: contextMsgsToPass
+                }),
+            });
+
+            if (res.ok) {
+                const updatedMessage = await res.json();
+                // Update the message in local state
+                setMessages(prev => prev.map(m =>
+                    m.id === messageId ? updatedMessage : m
+                ));
+            } else {
+                alert("Refinement failed");
+            }
+        } catch (e) {
+            console.error("Failed to refine", e);
+            alert("Refinement failed");
+        } finally {
+            setRefiningMsgIds(prev => {
                 const next = new Set(prev);
                 next.delete(messageId);
                 return next;
@@ -213,26 +277,88 @@ export default function Layout() {
     };
 
     return (
-        <div className="main-layout">
-            <Sidebar
-                currentThreadId={currentThreadId}
-                onSelectThread={loadThread}
-                onNewThread={handleNewThread}
-                onDeleteThread={handleDeleteThread}
-                threads={threads}
-            />
-            <div style={{ flex: 1 }}>
+        <div className={`main-layout ${activePane}-active`}>
+            <div className={`sidebar-pane ${activePane === 'list' ? 'active' : ''}`}>
+                <Sidebar
+                    currentThreadId={currentThreadId}
+                    onSelectThread={(id) => {
+                        loadThread(id);
+                        setActivePane('chat');
+                    }}
+                    onNewThread={(pid) => {
+                        handleNewThread(pid);
+                        setActivePane('chat');
+                    }}
+                    onDeleteThread={handleDeleteThread}
+                    threads={threads}
+                    profiles={profiles}
+                    onClose={() => setActivePane('chat')}
+                />
+            </div>
+            
+            <div className={`chat-pane ${activePane === 'chat' ? 'active' : ''}`}>
+                {activePane === 'list' && (
+                    <div className="mobile-overlay" onClick={() => setActivePane('chat')} />
+                )}
                 <ChatArea
                     threadId={currentThreadId}
                     messages={messages}
                     onSendMessage={handleSendMessage}
+                    onNewThread={() => handleNewThread()}
                     onFork={handleFork}
                     onClarify={handleClarify}
+                    onRefine={handleRefine}
                     onDeleteClarification={handleDeleteClarification}
                     isSending={sendingThreadIds.has(currentThreadId ?? '')}
-                    clarifyingMsgIds={clarifyingMsgIds}
+                    clarifyingMsgIds={new Set([...Array.from(clarifyingMsgIds), ...Array.from(refiningMsgIds)])}
+                    selectedClarification={selectedClarification}
+                    onSelectClarification={(c) => {
+                        setSelectedClarification(c);
+                        if (c) setActivePane('reference');
+                    }}
+                    onToggleSidebar={() => setActivePane('list')}
                 />
             </div>
+
+            {selectedClarification && (
+                <div className={`reference-pane ${activePane === 'reference' ? 'active' : ''}`}>
+                    <div className="clarification-sidebar">
+                        <div className="clarification-header">
+                            <div style={{ display: 'flex', gap: '8px' }}>
+                                <button
+                                    onClick={() => {
+                                        if (confirm("Delete this reference?")) {
+                                            handleDeleteClarification(selectedClarification.id);
+                                            setSelectedClarification(null);
+                                            setActivePane('chat');
+                                        }
+                                    }}
+                                    className="delete-btn"
+                                    title="Delete Reference"
+                                >
+                                    <Trash2 size={16} />
+                                </button>
+                                <button 
+                                    onClick={() => {
+                                        setSelectedClarification(null);
+                                        setActivePane('chat');
+                                    }} 
+                                    className="close-btn" 
+                                    title="Close"
+                                >
+                                    ✕
+                                </button>
+                            </div>
+                            <h3>Reference</h3>
+                        </div>
+                        <div className="clarification-body">
+                            <div className="c-fragment"><strong>Fragment:</strong><br />"{selectedClarification.fragment}"</div>
+                            <div className="c-q"><strong>Q:</strong> {selectedClarification.question}</div>
+                            <div className="c-a"><strong>A:</strong> {selectedClarification.answer}</div>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

@@ -1,69 +1,59 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { CLARIFICATION_TOOL, REFINE_TOOL } from '@/lib/ai-tools';
 
-// Minimax's Anthropic Compatible endpoint
-const MINIMAX_URL = "https://api.minimax.io/anthropic/v1/messages";
-
-async function getApiKey() {
-    const config = await prisma.config.findUnique({ where: { key: 'minimax_api_key' } });
-    return config?.value;
-}
-
-// Define the tool schema for structured clarification output
-const CLARIFICATION_TOOL = {
-    name: "provide_clarification",
-    description: "Provide a clarification answer for the user's question about a specific text fragment from the conversation.",
-    input_schema: {
-        type: "object" as const,
-        properties: {
-            answer: {
-                type: "string",
-                description: "A detailed explanation answering the user's clarification question about the selected fragment."
-            }
-        },
-        required: ["answer"]
-    }
-};
-
-let sharedEndTime = 0;
+// Minimax's Anthropic Compatible endpoint default
+const DEFAULT_MINIMAX_URL = "https://api.minimax.io/anthropic/v1/messages";
 
 export async function POST(request: Request) {
-    /*
-    const now = Date.now();
-    // If we're outside the current window, start a new 10s window
-    if (now > sharedEndTime) {
-        sharedEndTime = (now - now % 10000) + 10000;
-    }
-
-    // Wait until the shared end time
-    const waitMs = sharedEndTime - now;
-    if (waitMs > 0) {
-        await new Promise(resolve => setTimeout(resolve, waitMs));
-    }
-    */
     try {
-        const { targetMsgId, fragment, question, contextMessages } = await request.json();
-
-        const apiKey = await getApiKey();
-        if (!apiKey) {
-            return NextResponse.json({ error: "Minimax API Key not configured." }, { status: 400 });
-        }
+        const { targetMsgId, fragment, question, fragmentEnd, contextMessages } = await request.json();
 
         if (!targetMsgId || !fragment || !question) {
             return NextResponse.json({ error: "Missing required clarification fields." }, { status: 400 });
         }
 
-        const systemPrompt = "You are a helpful assistant. The user is asking for a clarification on a specific fragment from the previous conversation. Use the provide_clarification tool to respond with your answer.";
+        // Get thread and profile
+        const message = await prisma.message.findUnique({
+            where: { id: targetMsgId },
+            include: { thread: { include: { profile: true } } }
+        });
+
+        let apiKey: string | undefined;
+        let baseUrl = DEFAULT_MINIMAX_URL;
+        let modelName = "MiniMax-M2.5-highspeed";
+        let systemPrompt = "You are a helpful assistant.";
+
+        if (message?.thread?.profile) {
+            const p = message.thread.profile;
+            apiKey = p.apiKey;
+            baseUrl = p.baseUrl || DEFAULT_MINIMAX_URL;
+            modelName = p.modelName || modelName;
+            systemPrompt = p.systemMessage || systemPrompt;
+        }
+
+        // Fallback
+        if (!apiKey) {
+            const config = await prisma.config.findUnique({ where: { key: 'minimax_api_key' } });
+            apiKey = config?.value;
+        }
+
+        if (!apiKey) {
+            return NextResponse.json({ error: "Minimax API Key not configured." }, { status: 400 });
+        }
 
         // Prepare context + clarification request
         const messages = contextMessages.map((m: any) => ({ role: m.role, content: m.content }));
+
+        // Add operation-specific instruction to the user message
+        const instruction = "Use the provide_clarification tool to respond with your answer.";
         messages.push({
             role: 'user',
-            content: `I need clarification on the following fragment: "${fragment}". My question is: ${question}`
+            content: `I need clarification on the following fragment: "${fragment}". My question is: ${question}\n\n${instruction}`
         });
 
-        // Call Minimax with tool_choice forcing the model to use our tool
-        const response = await fetch(MINIMAX_URL, {
+        // Call Minimax
+        const response = await fetch(baseUrl, {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
@@ -71,11 +61,11 @@ export async function POST(request: Request) {
                 "anthropic-version": "2023-06-01"
             },
             body: JSON.stringify({
-                model: "MiniMax-M2.5-highspeed",
+                model: modelName,
                 max_tokens: 4096,
                 system: systemPrompt,
                 messages: messages,
-                tools: [CLARIFICATION_TOOL],
+                tools: [REFINE_TOOL, CLARIFICATION_TOOL],
                 tool_choice: { type: "tool", name: "provide_clarification" }
             })
         });
@@ -127,7 +117,8 @@ export async function POST(request: Request) {
                 targetMsgId,
                 fragment,
                 question,
-                answer: answerText
+                answer: answerText,
+                fragmentEnd: typeof fragmentEnd === 'number' ? fragmentEnd : null
             }
         });
 

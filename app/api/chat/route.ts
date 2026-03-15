@@ -11,9 +11,33 @@ async function getApiKey() {
 
 export async function POST(request: Request) {
     try {
-        const { messages, threadId, forkedFromMsgId } = await request.json();
+        const { messages, threadId } = await request.json();
 
-        const apiKey = await getApiKey();
+        let apiKey: string | undefined;
+        let baseUrl = MINIMAX_URL;
+        let modelName = "MiniMax-M2.5-highspeed";
+        let systemPrompt = "You are a helpful assistant.";
+
+        if (threadId) {
+            const thread = await prisma.thread.findUnique({
+                where: { id: threadId },
+                include: { profile: true }
+            });
+
+            if (thread?.profile) {
+                apiKey = thread.profile.apiKey;
+                baseUrl = thread.profile.baseUrl || MINIMAX_URL;
+                modelName = thread.profile.modelName || modelName;
+                systemPrompt = thread.profile.systemMessage || systemPrompt;
+            }
+        }
+
+        // Fallback to legacy config if no profile found
+        if (!apiKey) {
+            const config = await prisma.config.findUnique({ where: { key: 'minimax_api_key' } });
+            apiKey = config?.value;
+        }
+
         if (!apiKey) {
             return NextResponse.json({ error: "Minimax API Key not configured." }, { status: 400 });
         }
@@ -23,7 +47,7 @@ export async function POST(request: Request) {
         }
 
         // Call Minimax using Anthropic compatible endpoint
-        const response = await fetch(MINIMAX_URL, {
+        const response = await fetch(baseUrl, {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
@@ -31,8 +55,9 @@ export async function POST(request: Request) {
                 "anthropic-version": "2023-06-01"
             },
             body: JSON.stringify({
-                model: "MiniMax-M2.5-highspeed",
+                model: modelName,
                 max_tokens: 4096,
+                system: systemPrompt,
                 messages: messages
             })
         });

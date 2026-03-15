@@ -15,13 +15,14 @@ export async function GET() {
 
 export async function POST(request: Request) {
     try {
-        const { title, parentId, forkedFromMsgId } = await request.json();
+        const { title, parentId, forkedFromMsgId, profileId } = await request.json();
 
         const thread = await prisma.thread.create({
             data: {
                 title: title || 'New Chat',
                 parentId,
-                forkedFromMsgId
+                forkedFromMsgId,
+                profileId
             }
         });
 

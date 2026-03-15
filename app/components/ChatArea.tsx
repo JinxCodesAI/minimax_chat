@@ -1,16 +1,50 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { Send, GitFork, MessageCircleQuestion, Trash2 } from "lucide-react";
+import { Send, GitFork, MessageCircleQuestion, Trash2, Plus, Menu, Wand2 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
+
+// Find the best raw-markdown end position for a fragment, using selectionFraction to disambiguate duplicates
+function findBestFragmentEnd(rawContent: string, fragment: string, fraction: number): number {
+    const matches: { start: number; end: number }[] = [];
+
+    // Build a markdown-aware regex: allow optional *_~` around each word
+    const mdM = '[*_~`]*';
+    const words = fragment.split(/\s+/).filter(Boolean);
+    if (words.length === 0) return -1;
+    const pattern = words.map(w =>
+        mdM + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + mdM
+    ).join('\\s+');
+    const regex = new RegExp(pattern, 'gi');
+
+    let m;
+    while ((m = regex.exec(rawContent)) !== null) {
+        matches.push({ start: m.index, end: m.index + m[0].length });
+        regex.lastIndex = m.index + 1; // allow overlapping
+    }
+
+    if (matches.length === 0) return -1;
+    if (matches.length === 1) return matches[0].end;
+
+    // Disambiguate: pick match closest to the expected fractional position
+    const targetPos = fraction * rawContent.length;
+    let best = matches[0];
+    let bestDiff = Infinity;
+    for (const match of matches) {
+        const diff = Math.abs(match.end - targetPos);
+        if (diff < bestDiff) { bestDiff = diff; best = match; }
+    }
+    return best.end;
+}
 
 type Clarification = {
     id: string;
     fragment: string;
     question: string;
     answer: string;
+    fragmentEnd?: number;
 };
 
 type Message = {
@@ -24,11 +58,16 @@ type ChatAreaProps = {
     threadId: string | null;
     messages: Message[];
     onSendMessage: (content: string) => void;
+    onNewThread: () => void;
     onFork: (messageId: string) => void;
-    onClarify: (messageId: string, fragment: string, question: string) => void;
+    onClarify: (messageId: string, fragment: string, question: string, fragmentEnd: number) => void;
+    onRefine: (messageId: string, fragment: string, guidance: string, fragmentEnd: number) => void;
     onDeleteClarification: (clarificationId: string) => void;
     isSending: boolean;
     clarifyingMsgIds?: Set<string>;
+    selectedClarification: Clarification | null;
+    onSelectClarification: (c: Clarification | null) => void;
+    onToggleSidebar: () => void;
 };
 
 export default function ChatArea({
@@ -37,18 +76,23 @@ export default function ChatArea({
     onSendMessage,
     onFork,
     onClarify,
+    onRefine,
     onDeleteClarification,
     isSending,
-    clarifyingMsgIds
+    clarifyingMsgIds,
+    selectedClarification,
+    onSelectClarification,
+    onToggleSidebar,
+    onNewThread
 }: ChatAreaProps) {
     const [input, setInput] = useState("");
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const [selectedText, setSelectedText] = useState("");
     const [activeMessageId, setActiveMessageId] = useState<string | null>(null);
-    const [clarifyMode, setClarifyMode] = useState(false);
-    const [clarifyQuestion, setClarifyQuestion] = useState("");
-    const [selectedClarification, setSelectedClarification] = useState<Clarification | null>(null);
+    const [selectionMode, setSelectionMode] = useState<"clarify" | "refine" | null>(null);
+    const [selectionInput, setSelectionInput] = useState("");
     const [selectionCoords, setSelectionCoords] = useState<{ top: number; left: number } | null>(null);
+    const [selectionFraction, setSelectionFraction] = useState(0);
 
     // Auto-scroll to bottom
     useEffect(() => {
@@ -57,36 +101,58 @@ export default function ChatArea({
 
     // Handle text selection for clarifications
     useEffect(() => {
-        const handleMouseUp = () => {
-            const text = window.getSelection()?.toString();
+        const handleSelection = () => {
+            const sel = window.getSelection();
+            const text = sel?.toString();
+            
             if (text && text.trim().length > 0) {
                 setSelectedText(text.trim());
                 // Find closest message container
-                const sel = window.getSelection();
                 if (sel && sel.anchorNode && sel.rangeCount > 0) {
                     const el = sel.anchorNode.parentElement?.closest('.message-bubble');
                     if (el) {
                         const messageId = el.getAttribute('data-id');
                         setActiveMessageId(messageId);
                         
-                        // Get selection coordinates
                         const range = sel.getRangeAt(0);
                         const rect = range.getBoundingClientRect();
+                        
+                        // Use a small delay for touch devices to ensure the selection is finalized
                         setSelectionCoords({
-                            top: rect.top + window.scrollY - 10,
+                            top: rect.top + window.scrollY - 15,
                             left: rect.left + window.scrollX + (rect.width / 2)
                         });
+                        
+                        // Compute selection fraction for position disambiguation
+                        try {
+                            const msgContentEl = el.querySelector('.message-content');
+                            if (msgContentEl) {
+                                const preRange = document.createRange();
+                                preRange.selectNodeContents(msgContentEl);
+                                preRange.setEnd(range.endContainer, range.endOffset);
+                                const textBefore = preRange.toString();
+                                const fullText = msgContentEl.textContent || '';
+                                setSelectionFraction(fullText.length > 0 ? textBefore.length / fullText.length : 0);
+                            }
+                        } catch (e) {
+                            setSelectionFraction(0);
+                        }
                     }
                 }
-            } else if (!clarifyMode) {
+            } else if (!selectionMode) {
                 setSelectedText("");
                 setActiveMessageId(null);
                 setSelectionCoords(null);
             }
         };
-        document.addEventListener("mouseup", handleMouseUp);
-        return () => document.removeEventListener("mouseup", handleMouseUp);
-    }, [clarifyMode]);
+
+        document.addEventListener("mouseup", handleSelection);
+        document.addEventListener("touchend", handleSelection);
+        return () => {
+            document.removeEventListener("mouseup", handleSelection);
+            document.removeEventListener("touchend", handleSelection);
+        };
+    }, [selectionMode]);
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -96,12 +162,22 @@ export default function ChatArea({
         }
     };
 
-    const handleClarifySubmit = (e: React.FormEvent) => {
+    const handleSelectionSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        if (activeMessageId && selectedText && clarifyQuestion.trim()) {
-            onClarify(activeMessageId, selectedText, clarifyQuestion);
-            setClarifyMode(false);
-            setClarifyQuestion("");
+        if (activeMessageId && selectedText && selectionInput.trim()) {
+            const msg = messages.find(m => m.id === activeMessageId);
+            // For clarify we need fragmentEnd. For refine, the LLM will determine unique markers.
+            const fragmentEnd = msg ? findBestFragmentEnd(msg.content, selectedText, selectionFraction) : -1;
+            const end = fragmentEnd >= 0 ? fragmentEnd : 0;
+            
+            if (selectionMode === "clarify") {
+                onClarify(activeMessageId, selectedText, selectionInput, end);
+            } else if (selectionMode === "refine") {
+                onRefine(activeMessageId, selectedText, selectionInput, end);
+            }
+            
+            setSelectionMode(null);
+            setSelectionInput("");
             setSelectedText("");
             window.getSelection()?.removeAllRanges();
         }
@@ -112,21 +188,25 @@ export default function ChatArea({
         const unplacedClarifications: any[] = [];
 
         if (msg.clarifications && msg.clarifications.length > 0) {
+            // Separate positioned vs unpositioned clarifications
+            const positioned: { c: Clarification; idx: number }[] = [];
             msg.clarifications.forEach((c, idx) => {
-                const btnHtml = `<button class="clarification-tag-btn inline-ref-btn" data-c-id="${c.id}">[${idx + 1}]</button>`;
-
-                // Attempt to place inline
-                if (messageContent.includes(c.fragment)) {
-                    messageContent = messageContent.replace(c.fragment, c.fragment + btnHtml);
+                if (c.fragmentEnd != null && c.fragmentEnd >= 0) {
+                    positioned.push({ c, idx: idx + 1 });
                 } else {
-                    const regex = new RegExp(c.fragment.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-                    if (regex.test(messageContent)) {
-                        messageContent = messageContent.replace(regex, (match) => match + btnHtml);
-                    } else {
-                        unplacedClarifications.push({ ...c, index: idx + 1 });
-                    }
+                    unplacedClarifications.push({ ...c, index: idx + 1 });
                 }
             });
+
+            // Sort by position descending so insertions don't shift earlier positions
+            positioned.sort((a, b) => b.c.fragmentEnd! - a.c.fragmentEnd!);
+            for (const { c, idx } of positioned) {
+                const btnHtml = `<button class="clarification-tag-btn inline-ref-btn" data-c-id="${c.id}">[${idx}]</button>`;
+                let pos = c.fragmentEnd!;
+                // Skip past any closing markdown markers at this position
+                while (pos < messageContent.length && '*_~`'.includes(messageContent[pos])) pos++;
+                messageContent = messageContent.slice(0, pos) + btnHtml + messageContent.slice(pos);
+            }
         }
 
         return (
@@ -139,7 +219,7 @@ export default function ChatArea({
                         const cid = target.getAttribute('data-c-id');
                         const clarification = msg.clarifications?.find(c => c.id === cid);
                         if (clarification) {
-                            setSelectedClarification(clarification);
+                            onSelectClarification(clarification);
                         }
                     }
                 }}
@@ -176,7 +256,7 @@ export default function ChatArea({
                                 <button
                                     key={c.id}
                                     className="clarification-tag-btn"
-                                    onClick={(e) => { e.stopPropagation(); setSelectedClarification(c as Clarification); }}
+                                    onClick={(e) => { e.stopPropagation(); onSelectClarification(c as Clarification); }}
                                     title="View Clarification"
                                 >
                                     [{c.index}]
@@ -199,18 +279,49 @@ export default function ChatArea({
 
     if (!threadId) {
         return (
-            <div className="chat-empty-state">
-                <div className="welcome-logo">✨</div>
-                <h2>Welcome to Minimax Chat</h2>
-                <p>Select a thread from the sidebar or start a new conversation.</p>
-                <p className="tip">Tip: In an existing chat, you can fork threads or select text to ask inline clarifications!</p>
+            <div className="chat-area-layout">
+                <div className="chat-area">
+                    <header className="mobile-chat-header">
+                        <button onClick={onToggleSidebar} className="menu-btn" title="Open Sidebar">
+                            <Menu size={24} />
+                        </button>
+                        <h1>Minimax Chat</h1>
+                        <div style={{ display: 'flex' }}>
+                            <button onClick={onNewThread} className="new-chat-shortcut-btn" title="New Chat">
+                                <Plus size={20} />
+                            </button>
+                        </div>
+                    </header>
+                    <div className="chat-empty-state">
+                        <div className="welcome-logo">✨</div>
+                        <h2>Welcome to Minimax Chat</h2>
+                        <p>Select a thread from the sidebar or start a new conversation.</p>
+                        <p className="tip">Tip: In an existing chat, you can fork threads or select text to ask inline clarifications!</p>
+                    </div>
+                </div>
             </div>
         );
     }
 
     return (
         <div className="chat-area-layout">
-            <div className="chat-area">
+            <div className={`chat-area ${selectedClarification ? 'has-sidebar' : ''}`}>
+                <header className="mobile-chat-header">
+                    <button onClick={onToggleSidebar} className="menu-btn" title="Open Sidebar">
+                        <Menu size={24} />
+                    </button>
+                    <h1>{messages.find(m => m.role === 'user')?.content.substring(0, 20) || 'New Chat'}</h1>
+                    <div style={{ display: 'flex' }}>
+                        <button onClick={onNewThread} className="new-chat-shortcut-btn" title="New Chat">
+                            <Plus size={20} />
+                        </button>
+                        {selectedClarification && (
+                            <button onClick={() => onSelectClarification(selectedClarification)} className="info-btn active">
+                                <MessageCircleQuestion size={20} />
+                            </button>
+                        )}
+                    </div>
+                </header>
                 <div className="messages-container">
                     {messages.map(msg => renderMessage(msg))}
 
@@ -250,7 +361,7 @@ export default function ChatArea({
                                 onClick={() => {
                                     if (confirm("Delete this reference?")) {
                                         onDeleteClarification(selectedClarification.id);
-                                        setSelectedClarification(null);
+                                        onSelectClarification(null);
                                     }
                                 }}
                                 className="delete-btn"
@@ -258,7 +369,7 @@ export default function ChatArea({
                             >
                                 <Trash2 size={16} />
                             </button>
-                            <button onClick={() => setSelectedClarification(null)} className="close-btn" title="Close">✕</button>
+                            <button onClick={() => onSelectClarification(null)} className="close-btn" title="Close">✕</button>
                         </div>
                         <h3>Reference</h3>
                     </div>
@@ -270,51 +381,76 @@ export default function ChatArea({
                 </div>
             )}
 
-            {/* Floating Clarification Button */}
-            {selectionCoords && !clarifyMode && (
-                <button
-                    className="floating-clarify-btn"
+            {/* Floating Selection Menu */}
+            {selectionCoords && !selectionMode && (
+                <div 
+                    className="floating-selection-menu"
                     style={{
                         top: selectionCoords.top,
                         left: selectionCoords.left,
                     }}
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        setClarifyMode(true);
-                        setSelectionCoords(null);
-                    }}
                 >
-                    <MessageCircleQuestion size={16} /> Clarify
-                </button>
+                    <button
+                        className="floating-menu-btn clarify-btn"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectionMode("clarify");
+                        }}
+                    >
+                        <MessageCircleQuestion size={16} /> Clarify
+                    </button>
+                    <div className="menu-divider"></div>
+                    <button
+                        className="floating-menu-btn refine-btn"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectionMode("refine");
+                        }}
+                    >
+                        <Wand2 size={16} /> Refine
+                    </button>
+                </div>
             )}
 
-            {/* Clarification Modal */}
-            {clarifyMode && (
-                <div className="modal-overlay" onClick={() => { setClarifyMode(false); setClarifyQuestion(""); }}>
-                    <div className="modal-content clarification-modal" onClick={e => e.stopPropagation()}>
+            {/* Selection Modal (Clarify or Refine) */}
+            {selectionMode && (
+                <div className="modal-overlay" onClick={() => { setSelectionMode(null); setSelectionInput(""); }}>
+                    <div className="modal-content selection-modal" onClick={e => e.stopPropagation()}>
                         <div className="modal-header">
-                            <h3>Clarify Selection</h3>
-                            <button className="close-btn" onClick={() => { setClarifyMode(false); setClarifyQuestion(""); }}>✕</button>
+                            <h3>{selectionMode === "clarify" ? "Clarify Selection" : "Refine Selection"}</h3>
+                            <button className="close-btn" onClick={() => { setSelectionMode(null); setSelectionInput(""); }}>✕</button>
                         </div>
                         <div className="modal-body">
-                            <div className="clarification-fragment-box">
+                            <div className="selection-fragment-box">
                                 <span className="label">Selected Text:</span>
                                 <div className="fragment-text">"{selectedText}"</div>
                             </div>
-                            <form onSubmit={handleClarifySubmit} className="modal-form">
+                            <form onSubmit={handleSelectionSubmit} className="modal-form">
                                 <div className="form-group">
-                                    <label>What would you like to clarify?</label>
+                                    <label>
+                                        {selectionMode === "clarify" 
+                                            ? "What would you like to clarify?" 
+                                            : "How should I improve this?"}
+                                    </label>
                                     <textarea
                                         autoFocus
-                                        value={clarifyQuestion}
-                                        onChange={(e) => setClarifyQuestion(e.target.value)}
-                                        placeholder="Ask a question about this part of the message..."
+                                        value={selectionInput}
+                                        onChange={(e) => setSelectionInput(e.target.value)}
+                                        placeholder={selectionMode === "clarify" 
+                                            ? "Ask a question about this part..." 
+                                            : "E.g. make it more formal, simpler..."}
                                         rows={3}
                                     />
                                 </div>
                                 <div className="modal-actions">
-                                    <button type="button" className="cancel-btn" onClick={() => { setClarifyMode(false); setClarifyQuestion(""); }}>Cancel</button>
-                                    <button type="submit" className="submit-btn" disabled={!clarifyQuestion.trim()}>Ask Question</button>
+                                    <button type="button" className="cancel-btn" onClick={() => { setSelectionMode(null); setSelectionInput(""); }}>Cancel</button>
+                                    <button 
+                                        type="submit" 
+                                        className={`submit-btn ${selectionMode}-btn`} 
+                                        disabled={!selectionInput.trim()}
+                                    >
+                                        {selectionMode === "clarify" ? "Ask Question" : "Refine"}
+                                    </button>
                                 </div>
                             </form>
                         </div>
