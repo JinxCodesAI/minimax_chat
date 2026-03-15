@@ -274,11 +274,21 @@ export default function Layout() {
         } catch (e) {
             console.error("Failed to delete thread", e);
         }
-    };
+    };    const [isMobile, setIsMobile] = useState(false);
+
+    useEffect(() => {
+        const checkMobile = () => setIsMobile(window.innerWidth <= 768);
+        checkMobile();
+        window.addEventListener('resize', checkMobile);
+        return () => window.removeEventListener('resize', checkMobile);
+    }, []);
 
     return (
         <div className={`main-layout ${activePane}-active`}>
-            <div className={`sidebar-pane ${activePane === 'list' ? 'active' : ''}`}>
+            <div 
+                className={`sidebar-pane ${activePane === 'list' ? 'active' : ''}`}
+                inert={(isMobile && activePane !== 'list') ? true : undefined}
+            >
                 <Sidebar
                     currentThreadId={currentThreadId}
                     onSelectThread={(id) => {
@@ -296,7 +306,10 @@ export default function Layout() {
                 />
             </div>
             
-            <div className={`chat-pane ${activePane === 'chat' ? 'active' : ''}`}>
+            <div 
+                className={`chat-pane ${activePane === 'chat' ? 'active' : ''}`}
+                inert={(isMobile && activePane !== 'chat') ? true : undefined}
+            >
                 {activePane === 'list' && (
                     <div className="mobile-overlay" onClick={() => setActivePane('chat')} />
                 )}
@@ -319,9 +332,12 @@ export default function Layout() {
                     onToggleSidebar={() => setActivePane('list')}
                 />
             </div>
-
-            {selectedClarification && (
-                <div className={`reference-pane ${activePane === 'reference' ? 'active' : ''}`}>
+ 
+            <div 
+                className={`reference-pane ${activePane === 'reference' ? 'active' : ''}`}
+                inert={(isMobile && activePane !== 'reference') ? true : undefined}
+            >
+                {selectedClarification && (
                     <div className="clarification-sidebar">
                         <div className="clarification-header">
                             <div style={{ display: 'flex', gap: '8px' }}>
@@ -335,8 +351,9 @@ export default function Layout() {
                                     }}
                                     className="delete-btn"
                                     title="Delete Reference"
+                                    aria-label="Delete reference"
                                 >
-                                    <Trash2 size={16} />
+                                    <Trash2 size={16} aria-hidden="true" />
                                 </button>
                                 <button 
                                     onClick={() => {
@@ -345,6 +362,7 @@ export default function Layout() {
                                     }} 
                                     className="close-btn" 
                                     title="Close"
+                                    aria-label="Close reference sidebar"
                                 >
                                     ✕
                                 </button>
@@ -357,8 +375,8 @@ export default function Layout() {
                             <div className="c-a"><strong>A:</strong> {selectedClarification.answer}</div>
                         </div>
                     </div>
-                </div>
-            )}
+                )}
+            </div>
         </div>
     );
 }

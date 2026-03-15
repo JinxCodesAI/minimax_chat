@@ -289,11 +289,12 @@ body {
   display: flex;
   align-items: center;
   border-radius: 4px;
-  opacity: 0;
-  transition: opacity 0.2s, background 0.2s, color 0.2s;
+  opacity: 1; /* Always visible for keyboard accessibility */
+  transition: background 0.2s, color 0.2s;
 }
 
-.thread-item:hover .delete-thread-btn {
+.thread-item:hover .delete-thread-btn,
+.thread-item:focus-within .delete-thread-btn {
   opacity: 1;
 }
 
