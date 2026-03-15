@@ -1,51 +1,46 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { ensureDefaultProfile } from '@/lib/profile';
 
-const MINIMAX_URL = "https://api.minimax.io/anthropic/v1/messages";
+const DEFAULT_BASE_URL = "https://api.minimax.io/anthropic/v1/messages";
 
 export async function POST(request: Request) {
     try {
-        const { content, threadId } = await request.json();
+        const { content, threadId, retryMessageId } = await request.json();
 
         if (!threadId) {
             return NextResponse.json({ error: "Thread ID is required." }, { status: 400 });
         }
 
-        if (!content || typeof content !== 'string') {
+        // Must have either content (new message) or retryMessageId
+        const isRetry = !!retryMessageId;
+        if (!isRetry && (!content || typeof content !== 'string')) {
             return NextResponse.json({ error: "Content is required." }, { status: 400 });
         }
 
-        // Fetch thread and profile
+        // Fetch thread with profileId
         const thread = await prisma.thread.findUnique({
             where: { id: threadId },
-            include: { profile: true, messages: false }
+            select: { id: true, profileId: true }
         });
 
         if (!thread) {
             return NextResponse.json({ error: "Thread not found." }, { status: 404 });
         }
 
-        let apiKey: string | undefined;
-        let baseUrl = MINIMAX_URL;
-        let modelName = "MiniMax-M2.5-highspeed";
-        let systemPrompt = "You are a helpful assistant.";
-
-        if (thread?.profile) {
-            apiKey = thread.profile.apiKey;
-            baseUrl = thread.profile.baseUrl || MINIMAX_URL;
-            modelName = thread.profile.modelName || modelName;
-            systemPrompt = thread.profile.systemMessage || systemPrompt;
+        // Get profile - either from thread or default
+        let profile = thread.profileId 
+            ? await prisma.profile.findUnique({ where: { id: thread.profileId } })
+            : null;
+        
+        if (!profile) {
+            profile = await ensureDefaultProfile();
         }
 
-        // Fallback to legacy config if no profile found
-        if (!apiKey) {
-            const config = await prisma.config.findUnique({ where: { key: 'minimax_api_key' } });
-            apiKey = config?.value;
-        }
-
-        if (!apiKey) {
-            return NextResponse.json({ error: "Minimax API Key not configured." }, { status: 400 });
-        }
+        const apiKey = profile.apiKey;
+        const baseUrl = profile.baseUrl || DEFAULT_BASE_URL;
+        const modelName = profile.modelName || "MiniMax-M2.5-highspeed";
+        const systemPrompt = profile.systemMessage || "You are a helpful assistant.";
 
         // Fetch conversation history from DB
         const dbMessages = await prisma.message.findMany({
@@ -53,35 +48,72 @@ export async function POST(request: Request) {
             orderBy: { sequenceNumber: 'asc' }
         });
 
-        // Get next sequence number
-        const lastMessage = dbMessages[dbMessages.length - 1];
-        const nextSequence = lastMessage ? lastMessage.sequenceNumber + 1 : 1;
+        let messagesForApi: { role: string; content: string }[];
+        let lastSequenceNumber: number;
 
-        // Save user message to DB
-        const userMessage = await prisma.message.create({
-            data: {
-                threadId,
-                role: 'user',
-                content,
-                sequenceNumber: nextSequence
+        let savedUserMessageForReturn = null;
+
+        if (isRetry) {
+            // Retry mode: find the message to retry from
+            const retryMsg = dbMessages.find(m => m.id === retryMessageId);
+            if (!retryMsg) {
+                return NextResponse.json({ error: "Retry message not found." }, { status: 404 });
             }
-        });
 
-        // Update thread title if this is the first user message
-        const isFirstUserMessage = !dbMessages.some(m => m.role === 'user');
-        if (isFirstUserMessage) {
-            const title = content.length > 30 ? content.substring(0, 30) + '...' : content;
-            await prisma.thread.update({
-                where: { id: threadId },
-                data: { title }
+            // Get messages up to and including the retry message
+            const msgIndex = dbMessages.findIndex(m => m.id === retryMessageId);
+            const messagesToKeep = dbMessages.slice(0, msgIndex + 1);
+            lastSequenceNumber = messagesToKeep[messagesToKeep.length - 1].sequenceNumber;
+
+            // Delete all messages after the retry message (cascade deletes clarifications)
+            const messagesToDelete = dbMessages.slice(msgIndex + 1);
+            for (const msg of messagesToDelete) {
+                await prisma.message.delete({ where: { id: msg.id } });
+            }
+
+            // Build messages for API from kept messages
+            messagesForApi = messagesToKeep.map(m => ({ role: m.role, content: m.content }));
+        } else {
+            // New message mode
+            lastSequenceNumber = dbMessages.length > 0 
+                ? dbMessages[dbMessages.length - 1].sequenceNumber 
+                : 0;
+
+            // Save user message to DB
+            const userMessage = await prisma.message.create({
+                data: {
+                    threadId,
+                    role: 'user',
+                    content,
+                    sequenceNumber: lastSequenceNumber + 1
+                }
             });
-        }
 
-        // Build messages array for MiniMax API from DB history + new message
-        const messagesForApi = [
-            ...dbMessages.map(m => ({ role: m.role, content: m.content })),
-            { role: 'user', content }
-        ];
+            // Update thread title if this is the first user message
+            const isFirstUserMessage = !dbMessages.some(m => m.role === 'user');
+            if (isFirstUserMessage) {
+                const title = content.length > 30 ? content.substring(0, 30) + '...' : content;
+                await prisma.thread.update({
+                    where: { id: threadId },
+                    data: { title }
+                });
+            }
+
+            lastSequenceNumber = userMessage.sequenceNumber;
+
+            // Build messages for API from DB history + new message
+            messagesForApi = [
+                ...dbMessages.map(m => ({ role: m.role, content: m.content })),
+                { role: 'user', content }
+            ];
+
+            // Assign to outer scope for return
+            savedUserMessageForReturn = {
+                id: userMessage.id,
+                role: userMessage.role,
+                content: userMessage.content
+            };
+        }
 
         // Call Minimax using Anthropic compatible endpoint
         const response = await fetch(baseUrl, {
@@ -104,10 +136,8 @@ export async function POST(request: Request) {
             data = await response.json();
         } catch (e) {
             console.error("Failed to parse Minimax response as JSON");
-            // Return user message info so frontend can show it and offer retry
             return NextResponse.json({ 
-                error: "Invalid JSON from Minimax",
-                savedUserMessage: userMessage
+                error: "Invalid JSON from Minimax"
             }, { status: 500 });
         }
 
@@ -115,17 +145,13 @@ export async function POST(request: Request) {
             console.error("Minimax Error Status:", response.status, "Data:", JSON.stringify(data, null, 2));
             return NextResponse.json({ 
                 error: "External API Error", 
-                details: data,
-                savedUserMessage: userMessage
+                details: data
             }, { status: response.status });
         }
 
         if (!data || !data.content || !Array.isArray(data.content)) {
             console.error("Unexpected Minimax response format. Full response data:", JSON.stringify(data, null, 2));
-            return NextResponse.json({ 
-                error: "Unexpected API response format",
-                savedUserMessage: userMessage
-            }, { status: 500 });
+            return NextResponse.json({ error: "Unexpected API response format" }, { status: 500 });
         }
 
         const fullText = data.content
@@ -139,7 +165,7 @@ export async function POST(request: Request) {
                 threadId,
                 role: 'assistant',
                 content: fullText,
-                sequenceNumber: nextSequence + 1
+                sequenceNumber: lastSequenceNumber + 1
             }
         });
 
@@ -149,11 +175,8 @@ export async function POST(request: Request) {
                 role: assistantMessage.role,
                 content: assistantMessage.content
             },
-            savedUserMessage: {
-                id: userMessage.id,
-                role: userMessage.role,
-                content: userMessage.content
-            }
+            // Return the saved user message so the frontend can replace the optimistic one
+            savedUserMessage: savedUserMessageForReturn
         });
 
     } catch (error) {

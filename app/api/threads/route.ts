@@ -17,12 +17,22 @@ export async function POST(request: Request) {
     try {
         const { title, parentId, forkedFromMsgId, profileId } = await request.json();
 
+        // If forking (has parentId) and no profileId provided, inherit from parent
+        let finalProfileId = profileId;
+        if (parentId && !finalProfileId) {
+            const parentThread = await prisma.thread.findUnique({
+                where: { id: parentId },
+                select: { profileId: true }
+            });
+            finalProfileId = parentThread?.profileId || undefined;
+        }
+
         const thread = await prisma.thread.create({
             data: {
                 title: title || 'New Chat',
                 parentId,
                 forkedFromMsgId,
-                profileId
+                profileId: finalProfileId
             }
         });
 

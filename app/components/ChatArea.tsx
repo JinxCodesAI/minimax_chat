@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { Send, GitFork, MessageCircleQuestion, Trash2, Plus, Menu, Wand2, Edit2, Check, X } from "lucide-react";
+import { Send, GitFork, MessageCircleQuestion, Trash2, Plus, Menu, Wand2, Edit2, Check, X, RotateCcw } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
@@ -60,6 +60,7 @@ type ChatAreaProps = {
     onSendMessage: (content: string) => void;
     onNewThread: () => void;
     onFork: (messageId: string) => void;
+    onRetry: (messageId: string) => void;
     onClarify: (messageId: string, fragment: string, question: string, fragmentEnd: number) => void;
     onRefine: (messageId: string, fragment: string, guidance: string, fragmentEnd: number) => void;
     onDeleteClarification: (clarificationId: string) => void;
@@ -77,6 +78,7 @@ export default function ChatArea({
     onSendMessage,
     onNewThread,
     onFork,
+    onRetry,
     onClarify,
     onRefine,
     onDeleteClarification,
@@ -333,7 +335,7 @@ export default function ChatArea({
                         )}
                     </div>
 
-                    {/* Actions (Fork, Clarify helper, Edit) */}
+                    {/* Actions (Fork, Clarify helper, Edit, Retry) */}
                     {!editingMessageId && (
                         <div className="message-actions">
                             <button
@@ -343,6 +345,16 @@ export default function ChatArea({
                             >
                                 <Edit2 size={14} aria-hidden="true" /> Edit
                             </button>
+                            {msg.role === 'user' && (
+                                <button
+                                    className="action-btn"
+                                    onClick={(e) => { e.stopPropagation(); onRetry(msg.id); }}
+                                    aria-label={`Retry from message: ${msg.content.substring(0, 30)}...`}
+                                    title="Retry from this message"
+                                >
+                                    <RotateCcw size={14} aria-hidden="true" /> Retry
+                                </button>
+                            )}
                             {msg.role === 'assistant' && (
                                 <button
                                     className="action-btn"

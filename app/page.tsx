@@ -9,6 +9,7 @@ import { Profile } from "@/lib/types";
 export default function Layout() {
     const [threads, setThreads] = useState<any[]>([]);
     const [currentThreadId, setCurrentThreadId] = useState<string | null>(null);
+    const [currentThread, setCurrentThread] = useState<any>(null);
     const [messages, setMessages] = useState<any[]>([]);
     const [sendingThreadIds, setSendingThreadIds] = useState<Set<string>>(new Set());
     const [clarifyingMsgIds, setClarifyingMsgIds] = useState<Set<string>>(new Set());
@@ -37,6 +38,7 @@ export default function Layout() {
         const res = await fetch(`/api/threads/${id}`);
         if (res.ok) {
             const data = await res.json();
+            setCurrentThread(data);
             setMessages(data.messages || []);
         }
     };
@@ -130,6 +132,56 @@ export default function Layout() {
         }
     };
 
+    const handleRetry = async (messageId: string) => {
+        const threadId = currentThreadId;
+        if (!threadId) return;
+
+        // Store current messages for rollback on failure
+        const previousMessages = [...messages];
+
+        // Find message index and remove all subsequent messages (in memory)
+        const msgIndex = messages.findIndex(m => m.id === messageId);
+        if (msgIndex === -1) return;
+
+        // Keep messages up to and including the retry message
+        const truncatedMessages = messages.slice(0, msgIndex + 1);
+        setMessages(truncatedMessages);
+
+        setSendingThreadIds(prev => new Set(prev).add(threadId));
+
+        try {
+            const res = await fetch("/api/chat", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    threadId,
+                    retryMessageId: messageId
+                })
+            });
+
+            if (res.ok) {
+                const data = await res.json();
+                // Append the new assistant message
+                setMessages(prev => [...prev, data.message]);
+            } else {
+                // On failure: restore original messages
+                setMessages(previousMessages);
+                const err = await res.json();
+                alert(err.error || "Retry failed");
+            }
+        } catch (e) {
+            // On error: restore original messages
+            setMessages(previousMessages);
+            console.error(e);
+        } finally {
+            setSendingThreadIds(prev => {
+                const next = new Set(prev);
+                next.delete(threadId);
+                return next;
+            });
+        }
+    };
+
     const handleFork = async (messageId: string) => {
         if (!currentThreadId) return;
 
@@ -143,7 +195,8 @@ export default function Layout() {
             body: JSON.stringify({
                 title: `Fork: ${titleSnippet}`,
                 parentId: currentThreadId,
-                forkedFromMsgId: messageId
+                forkedFromMsgId: messageId,
+                profileId: currentThread?.profileId
             }),
         });
 
@@ -288,6 +341,7 @@ export default function Layout() {
             if (res.ok) {
                 if (currentThreadId === id) {
                     setCurrentThreadId(null);
+                    setCurrentThread(null);
                     setMessages([]);
                 }
                 await fetchThreads();
@@ -340,6 +394,7 @@ export default function Layout() {
                     onSendMessage={handleSendMessage}
                     onNewThread={() => handleNewThread()}
                     onFork={handleFork}
+                    onRetry={handleRetry}
                     onClarify={handleClarify}
                     onRefine={handleRefine}
                     onDeleteClarification={handleDeleteClarification}

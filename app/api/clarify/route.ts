@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { ensureDefaultProfile } from '@/lib/profile';
 import { CLARIFICATION_TOOL, REFINE_TOOL } from '@/lib/ai-tools';
 
-// Minimax's Anthropic Compatible endpoint default
-const DEFAULT_MINIMAX_URL = "https://api.minimax.io/anthropic/v1/messages";
+const DEFAULT_BASE_URL = "https://api.minimax.io/anthropic/v1/messages";
 
 export async function POST(request: Request) {
     try {
@@ -13,34 +13,34 @@ export async function POST(request: Request) {
             return NextResponse.json({ error: "Missing required clarification fields." }, { status: 400 });
         }
 
-        // Get thread and profile
+        // Get thread profileId
         const message = await prisma.message.findUnique({
             where: { id: targetMsgId },
-            include: { thread: { include: { profile: true } } }
+            select: { threadId: true }
         });
 
-        let apiKey: string | undefined;
-        let baseUrl = DEFAULT_MINIMAX_URL;
-        let modelName = "MiniMax-M2.5-highspeed";
-        let systemPrompt = "You are a helpful assistant.";
-
-        if (message?.thread?.profile) {
-            const p = message.thread.profile;
-            apiKey = p.apiKey;
-            baseUrl = p.baseUrl || DEFAULT_MINIMAX_URL;
-            modelName = p.modelName || modelName;
-            systemPrompt = p.systemMessage || systemPrompt;
+        if (!message) {
+            return NextResponse.json({ error: "Message not found." }, { status: 404 });
         }
 
-        // Fallback
-        if (!apiKey) {
-            const config = await prisma.config.findUnique({ where: { key: 'minimax_api_key' } });
-            apiKey = config?.value;
+        const thread = await prisma.thread.findUnique({
+            where: { id: message.threadId },
+            select: { profileId: true }
+        });
+
+        // Get profile - either from thread or default
+        let profile = thread?.profileId 
+            ? await prisma.profile.findUnique({ where: { id: thread.profileId } })
+            : null;
+        
+        if (!profile) {
+            profile = await ensureDefaultProfile();
         }
 
-        if (!apiKey) {
-            return NextResponse.json({ error: "Minimax API Key not configured." }, { status: 400 });
-        }
+        const apiKey = profile.apiKey;
+        const baseUrl = profile.baseUrl || DEFAULT_BASE_URL;
+        const modelName = profile.modelName || "MiniMax-M2.5-highspeed";
+        const systemPrompt = profile.systemMessage || "You are a helpful assistant.";
 
         // Prepare context + clarification request
         const messages = contextMessages.map((m: any) => ({ role: m.role, content: m.content }));
