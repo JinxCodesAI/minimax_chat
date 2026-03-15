@@ -41,22 +41,26 @@ export default function Sidebar({ currentThreadId, onSelectThread, onNewThread, 
 
         return (
             <div className="thread-node-container" style={{ paddingLeft: `${level * 12}px` }}>
-                <div
+                <button
                     className={`thread-item ${isSelected ? "selected" : ""}`}
                     onClick={() => onSelectThread(node.id)}
+                    aria-current={isSelected ? "true" : undefined}
+                    aria-label={`Conversation: ${node.title}`}
                 >
                     <div className="thread-item-left">
                         {hasChildren ? (
                             <button
                                 className="expand-btn"
                                 onClick={(e) => { e.stopPropagation(); setExpanded(!expanded); }}
+                                aria-expanded={expanded}
+                                aria-label={expanded ? "Collapse sub-threads" : "Expand sub-threads"}
                             >
-                                {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                                {expanded ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
                             </button>
                         ) : (
-                            <span className="expand-placeholder" />
+                            <span className="expand-placeholder" aria-hidden="true" />
                         )}
-                        <MessageSquare size={16} className="thread-icon" />
+                        <MessageSquare size={16} className="thread-icon" aria-hidden="true" />
                         <span className="thread-title">{node.title}</span>
                     </div>
                     <button
@@ -67,11 +71,12 @@ export default function Sidebar({ currentThreadId, onSelectThread, onNewThread, 
                                 onDeleteThread(node.id);
                             }
                         }}
+                        aria-label={`Delete conversation: ${node.title}`}
                         title="Delete this thread"
                     >
-                        <Trash2 size={14} />
+                        <Trash2 size={14} aria-hidden="true" />
                     </button>
-                </div>
+                </button>
                 {expanded && hasChildren && (
                     <div className="thread-children">
                         {node.children.map((child: any) => (

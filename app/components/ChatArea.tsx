@@ -106,6 +106,9 @@ export default function ChatArea({
             const text = sel?.toString();
             
             if (text && text.trim().length > 0) {
+                // Ignore selection if inside an input or textarea
+                if (sel?.anchorNode?.parentElement?.closest('input, textarea')) return;
+
                 setSelectedText(text.trim());
                 // Find closest message container
                 if (sel && sel.anchorNode && sel.rangeCount > 0) {
@@ -152,6 +155,43 @@ export default function ChatArea({
             document.removeEventListener("mouseup", handleSelection);
             document.removeEventListener("touchend", handleSelection);
         };
+    }, [selectionMode]);
+
+    // Focus trapping for modals
+    useEffect(() => {
+        if (!selectionMode) return;
+
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                setSelectionMode(null);
+                setSelectionInput("");
+                return;
+            }
+
+            if (e.key === 'Tab') {
+                const modal = document.querySelector('.selection-modal');
+                if (!modal) return;
+
+                const focusableElements = modal.querySelectorAll('button, textarea, input, [tabindex="0"]');
+                const firstElement = focusableElements[0] as HTMLElement;
+                const lastElement = focusableElements[focusableElements.length - 1] as HTMLElement;
+
+                if (e.shiftKey) {
+                    if (document.activeElement === firstElement) {
+                        lastElement.focus();
+                        e.preventDefault();
+                    }
+                } else {
+                    if (document.activeElement === lastElement) {
+                        firstElement.focus();
+                        e.preventDefault();
+                    }
+                }
+            }
+        };
+
+        document.addEventListener('keydown', handleKeyDown);
+        return () => document.removeEventListener('keydown', handleKeyDown);
     }, [selectionMode]);
 
     const handleSubmit = (e: React.FormEvent) => {
@@ -240,9 +280,10 @@ export default function ChatArea({
                             <button
                                 className="action-btn"
                                 onClick={(e) => { e.stopPropagation(); onFork(msg.id); }}
+                                aria-label={`Fork conversation from message: ${msg.content.substring(0, 30)}...`}
                                 title="Fork conversation from here"
                             >
-                                <GitFork size={14} /> Fork
+                                <GitFork size={14} aria-hidden="true" /> Fork
                             </button>
                         </div>
                     )}
@@ -282,13 +323,13 @@ export default function ChatArea({
             <div className="chat-area-layout">
                 <div className="chat-area">
                     <header className="mobile-chat-header">
-                        <button onClick={onToggleSidebar} className="menu-btn" title="Open Sidebar">
-                            <Menu size={24} />
+                        <button onClick={onToggleSidebar} className="menu-btn" aria-label="Open Sidebar" title="Open Sidebar">
+                            <Menu size={24} aria-hidden="true" />
                         </button>
                         <h1>Minimax Chat</h1>
                         <div style={{ display: 'flex' }}>
-                            <button onClick={onNewThread} className="new-chat-shortcut-btn" title="New Chat">
-                                <Plus size={20} />
+                            <button onClick={onNewThread} className="new-chat-shortcut-btn" aria-label="Start New Chat" title="New Chat">
+                                <Plus size={20} aria-hidden="true" />
                             </button>
                         </div>
                     </header>
@@ -307,22 +348,22 @@ export default function ChatArea({
         <div className="chat-area-layout">
             <div className={`chat-area ${selectedClarification ? 'has-sidebar' : ''}`}>
                 <header className="mobile-chat-header">
-                    <button onClick={onToggleSidebar} className="menu-btn" title="Open Sidebar">
-                        <Menu size={24} />
+                    <button onClick={onToggleSidebar} className="menu-btn" aria-label="Open Sidebar" title="Open Sidebar">
+                        <Menu size={24} aria-hidden="true" />
                     </button>
                     <h1>{messages.find(m => m.role === 'user')?.content.substring(0, 20) || 'New Chat'}</h1>
                     <div style={{ display: 'flex' }}>
-                        <button onClick={onNewThread} className="new-chat-shortcut-btn" title="New Chat">
-                            <Plus size={20} />
+                        <button onClick={onNewThread} className="new-chat-shortcut-btn" aria-label="Start New Chat" title="New Chat">
+                            <Plus size={20} aria-hidden="true" />
                         </button>
                         {selectedClarification && (
-                            <button onClick={() => onSelectClarification(selectedClarification)} className="info-btn active">
-                                <MessageCircleQuestion size={20} />
+                            <button onClick={() => onSelectClarification(selectedClarification)} className="info-btn active" aria-label="View selected reference" title="View selected reference">
+                                <MessageCircleQuestion size={20} aria-hidden="true" />
                             </button>
                         )}
                     </div>
                 </header>
-                <div className="messages-container">
+                <div className="messages-container" role="log" aria-label="Chat messages" aria-live="polite">
                     {messages.map(msg => renderMessage(msg))}
 
                     {isSending && (
@@ -345,8 +386,8 @@ export default function ChatArea({
                             onChange={(e) => setInput(e.target.value)}
                             placeholder="Type your message..."
                         />
-                        <button type="submit" disabled={!input.trim()} className="send-btn">
-                            <Send size={18} />
+                        <button type="submit" disabled={!input.trim()} className="send-btn" aria-label="Send message">
+                            <Send size={18} aria-hidden="true" />
                         </button>
                     </form>
                 </div>

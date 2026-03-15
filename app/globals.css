@@ -4,8 +4,8 @@
   --border-color: #30363d;
   --text-main: #c9d1d9;
   --text-muted: #8b949e;
-  --accent-color: #58a6ff;
-  --accent-hover: #1f6feb;
+  --accent-color: #3182ce; /* Newer rich brand color */
+  --accent-hover: #2b6cb0;
   --danger-color: #f85149;
   --success-color: #2ea043;
 }
@@ -250,11 +250,17 @@ body {
 .thread-item {
   display: flex;
   align-items: center;
+  width: 100%;
   padding: 0.5rem;
+  background: transparent;
+  border: none;
   border-radius: 6px;
   color: var(--text-main);
   cursor: pointer;
   transition: background 0.2s;
+  text-align: left;
+  font-family: inherit;
+  font-size: inherit;
 }
 
 .thread-item:hover {
@@ -453,15 +459,37 @@ body {
 }
 
 .message-wrapper.user .message-bubble {
-  background: var(--accent-color);
-  color: #fff;
+  background: #044e95; /* Deep saturated blue for premium look and high contrast */
+  color: #ffffff; /* Crisp white text for readability */
+  font-weight: 500;
   border-bottom-right-radius: 4px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
 }
 
 .message-wrapper.assistant .message-bubble {
   background: var(--panel-bg);
   border: 1px solid var(--border-color);
   border-bottom-left-radius: 4px;
+}
+
+/* Keyboard Navigation & Focus States */
+:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 2px;
+}
+
+button:focus-visible, 
+a:focus-visible, 
+input:focus-visible, 
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 2px;
+}
+
+/* Remove default focus for mouse users while keeping it for keyboard */
+:focus:not(:focus-visible) {
+  outline: none;
 }
 
 .context-message {
