@@ -4,6 +4,14 @@ import prisma from '@/lib/prisma';
 export async function GET() {
     try {
         const profiles = await prisma.profile.findMany({
+            select: {
+                id: true,
+                name: true,
+                baseUrl: true,
+                modelName: true,
+                systemMessage: true,
+                createdAt: true
+            },
             orderBy: { createdAt: 'asc' }
         });
         return NextResponse.json(profiles);
@@ -14,6 +22,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+    return NextResponse.json({ error: "Access Denied" }, { status: 403 });
     try {
         const body = await request.json();
         const { name, baseUrl, apiKey, modelName, systemMessage } = body;
@@ -29,6 +38,14 @@ export async function POST(request: Request) {
                 apiKey,
                 modelName,
                 systemMessage
+            },
+            select: {
+                id: true,
+                name: true,
+                baseUrl: true,
+                modelName: true,
+                systemMessage: true,
+                createdAt: true
             }
         });
 

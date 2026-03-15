@@ -1,7 +1,8 @@
 import "./globals.css";
+import Navbar from "./components/Navbar";
 
 export const metadata = {
-    title: "Minimax Chat",
+    title: "Yet Another Chat",
     description: "A local chat application powered by Minimax",
 };
 
@@ -12,7 +13,10 @@ export default function RootLayout({
 }) {
     return (
         <html lang="en">
-            <body>{children}</body>
+            <body>
+                <Navbar />
+                {children}
+            </body>
         </html>
     );
 }

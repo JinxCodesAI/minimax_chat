@@ -343,7 +343,7 @@ export default function ChatArea({
                                 onClick={(e) => { e.stopPropagation(); handleStartEdit(msg); }}
                                 title="Edit message"
                             >
-                                <Edit2 size={14} aria-hidden="true" /> Edit
+                                <Edit2 size={16} aria-hidden="true" /> Edit
                             </button>
                             {msg.role === 'user' && (
                                 <button
@@ -352,7 +352,7 @@ export default function ChatArea({
                                     aria-label={`Retry from message: ${msg.content.substring(0, 30)}...`}
                                     title="Retry from this message"
                                 >
-                                    <RotateCcw size={14} aria-hidden="true" /> Retry
+                                    <RotateCcw size={16} aria-hidden="true" /> Retry
                                 </button>
                             )}
                             {msg.role === 'assistant' && (
@@ -362,7 +362,7 @@ export default function ChatArea({
                                     aria-label={`Fork conversation from message: ${msg.content.substring(0, 30)}...`}
                                     title="Fork conversation from here"
                                 >
-                                    <GitFork size={14} aria-hidden="true" /> Fork
+                                    <GitFork size={16} aria-hidden="true" /> Fork
                                 </button>
                             )}
                         </div>
@@ -406,16 +406,16 @@ export default function ChatArea({
                         <button onClick={onToggleSidebar} className="menu-btn" aria-label="Open Sidebar" title="Open Sidebar">
                             <Menu size={24} aria-hidden="true" />
                         </button>
-                        <h1>Minimax Chat</h1>
+                        <h1>Yet Another Chat</h1>
                         <div style={{ display: 'flex' }}>
                             <button onClick={onNewThread} className="new-chat-shortcut-btn" aria-label="Start New Chat" title="New Chat">
-                                <Plus size={20} aria-hidden="true" />
+                                <Plus size={16} aria-hidden="true" />
                             </button>
                         </div>
                     </header>
                     <div className="chat-empty-state">
                         <div className="welcome-logo">✨</div>
-                        <h2>Welcome to Minimax Chat</h2>
+                        <h2>Welcome to Yet Another Chat</h2>
                         <p>Select a thread from the sidebar or start a new conversation.</p>
                         <p className="tip">Tip: In an existing chat, you can fork threads or select text to ask inline clarifications!</p>
                     </div>
@@ -434,11 +434,11 @@ export default function ChatArea({
                     <h1>{messages.find(m => m.role === 'user')?.content.substring(0, 20) || 'New Chat'}</h1>
                     <div style={{ display: 'flex' }}>
                         <button onClick={onNewThread} className="new-chat-shortcut-btn" aria-label="Start New Chat" title="New Chat">
-                            <Plus size={20} aria-hidden="true" />
+                            <Plus size={16} aria-hidden="true" />
                         </button>
                         {selectedClarification && (
                             <button onClick={() => onSelectClarification(selectedClarification)} className="info-btn active" aria-label="View selected reference" title="View selected reference">
-                                <MessageCircleQuestion size={20} aria-hidden="true" />
+                                <MessageCircleQuestion size={16} aria-hidden="true" />
                             </button>
                         )}
                     </div>
@@ -467,7 +467,7 @@ export default function ChatArea({
                             placeholder="Type your message..."
                         />
                         <button type="submit" disabled={!input.trim()} className="send-btn" aria-label="Send message">
-                            <Send size={18} aria-hidden="true" />
+                            <Send size={16} aria-hidden="true" />
                         </button>
                     </form>
                 </div>

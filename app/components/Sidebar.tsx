@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Plus, MessageSquare, Settings as SettingsIcon, ChevronRight, ChevronDown, Trash2, X } from "lucide-react";
+import { Plus, MessageSquare, ChevronRight, ChevronDown, Trash2, X } from "lucide-react";
 import { Profile } from "@/lib/types";
 
 type Thread = {
@@ -55,7 +55,7 @@ export default function Sidebar({ currentThreadId, onSelectThread, onNewThread, 
                                 aria-expanded={expanded}
                                 aria-label={expanded ? "Collapse sub-threads" : "Expand sub-threads"}
                             >
-                                {expanded ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
+                                {expanded ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
                             </button>
                         ) : (
                             <span className="expand-placeholder" aria-hidden="true" />
@@ -74,7 +74,7 @@ export default function Sidebar({ currentThreadId, onSelectThread, onNewThread, 
                         aria-label={`Delete conversation: ${node.title}`}
                         title="Delete this thread"
                     >
-                        <Trash2 size={14} aria-hidden="true" />
+                        <Trash2 size={16} aria-hidden="true" />
                     </button>
                 </button>
                 {expanded && hasChildren && (
@@ -115,7 +115,7 @@ export default function Sidebar({ currentThreadId, onSelectThread, onNewThread, 
                     </div>
                     {onClose && (
                         <button onClick={onClose} className="close-sidebar-btn" title="Close Sidebar">
-                            <X size={20} />
+                            <X size={16} />
                         </button>
                     )}
                 </div>
@@ -124,7 +124,7 @@ export default function Sidebar({ currentThreadId, onSelectThread, onNewThread, 
                     className="new-chat-btn"
                     disabled={!selectedProfileId}
                 >
-                    <Plus size={18} />
+                    <Plus size={16} />
                     <span>New Chat</span>
                 </button>
             </div>
@@ -137,12 +137,6 @@ export default function Sidebar({ currentThreadId, onSelectThread, onNewThread, 
                 )}
             </div>
 
-            <div className="sidebar-footer">
-                <Link href="/settings" className="settings-link">
-                    <SettingsIcon size={18} />
-                    <span>Settings</span>
-                </Link>
-            </div>
         </aside>
     );
 }

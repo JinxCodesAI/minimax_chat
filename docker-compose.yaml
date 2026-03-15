@@ -2,8 +2,8 @@ services:
   db:
     image: postgres:15-alpine
     environment:
-      POSTGRES_USER: user
-      POSTGRES_PASSWORD: password
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
       POSTGRES_DB: minimax_chat
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -16,7 +16,7 @@ services:
     ports:
       - "11000:3000"
     environment:
-      DATABASE_URL: postgresql://user:password@db:5432/minimax_chat?schema=public
+      DATABASE_URL: ${DB_URL}
       MINIMAX_API_KEY: ${MINIMAX_API_KEY}
     depends_on:
       - db

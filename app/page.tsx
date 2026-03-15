@@ -116,7 +116,7 @@ export default function Layout() {
                 const errorData = await res.json();
                 // If we got savedUserMessage info, we could show retry option
                 if (res.status >= 500) {
-                    alert("Minimax Error. Ensure your API key is configured in Settings.");
+                    alert("Minimax Error. Please check your API configuration or contact the administrator.");
                 } else {
                     alert(errorData.error || "Failed to get response");
                 }

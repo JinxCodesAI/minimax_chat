@@ -10,18 +10,33 @@ export async function PUT(
         const body = await request.json();
         const { name, baseUrl, apiKey, modelName, systemMessage } = body;
 
+        return NextResponse.json({ error: "Access Denied" }, { status: 403 });
+
         if (!id) {
             return NextResponse.json({ error: "Profile ID is required" }, { status: 400 });
         }
 
+        const updateData: any = {
+            name,
+            baseUrl,
+            modelName,
+            systemMessage
+        };
+
+        if (apiKey && apiKey.trim() !== '') {
+            updateData.apiKey = apiKey;
+        }
+
         const profile = await prisma.profile.update({
             where: { id },
-            data: {
-                name,
-                baseUrl,
-                apiKey,
-                modelName,
-                systemMessage
+            data: updateData,
+            select: {
+                id: true,
+                name: true,
+                baseUrl: true,
+                modelName: true,
+                systemMessage: true,
+                createdAt: true
             }
         });
 
