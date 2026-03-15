@@ -393,34 +393,7 @@ export default function ChatArea({
                 </div>
             </div>
 
-            {/* Right Side Panel for Clarifications */}
-            {selectedClarification && (
-                <div className="clarification-sidebar">
-                    <div className="clarification-header">
-                        <div style={{ display: 'flex', gap: '8px' }}>
-                            <button
-                                onClick={() => {
-                                    if (confirm("Delete this reference?")) {
-                                        onDeleteClarification(selectedClarification.id);
-                                        onSelectClarification(null);
-                                    }
-                                }}
-                                className="delete-btn"
-                                title="Delete Reference"
-                            >
-                                <Trash2 size={16} />
-                            </button>
-                            <button onClick={() => onSelectClarification(null)} className="close-btn" title="Close">✕</button>
-                        </div>
-                        <h3>Reference</h3>
-                    </div>
-                    <div className="clarification-body">
-                        <div className="c-fragment"><strong>Fragment:</strong><br />"{selectedClarification.fragment}"</div>
-                        <div className="c-q"><strong>Q:</strong> {selectedClarification.question}</div>
-                        <div className="c-a"><strong>A:</strong> {selectedClarification.answer}</div>
-                    </div>
-                </div>
-            )}
+            {/* Right Side Panel for Clarifications removed - now handled in Layout */}
 
             {/* Floating Selection Menu */}
             {selectionCoords && !selectionMode && (

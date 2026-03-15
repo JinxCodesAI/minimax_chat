@@ -333,11 +333,11 @@ export default function Layout() {
                 />
             </div>
  
-            <div 
-                className={`reference-pane ${activePane === 'reference' ? 'active' : ''}`}
-                inert={(isMobile && activePane !== 'reference') ? true : undefined}
-            >
-                {selectedClarification && (
+            {selectedClarification && (
+                <div 
+                    className={`reference-pane ${activePane === 'reference' ? 'active' : ''}`}
+                    inert={(isMobile && activePane !== 'reference') ? true : undefined}
+                >
                     <div className="clarification-sidebar">
                         <div className="clarification-header">
                             <div style={{ display: 'flex', gap: '8px' }}>
@@ -375,8 +375,8 @@ export default function Layout() {
                             <div className="c-a"><strong>A:</strong> {selectedClarification.answer}</div>
                         </div>
                     </div>
-                )}
-            </div>
+                </div>
+            )}
         </div>
     );
 }
