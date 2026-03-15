@@ -1,9 +1,17 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 
-export async function GET() {
+export async function GET(request: Request) {
     try {
+        const { searchParams } = new URL(request.url);
+        const userId = searchParams.get('userId');
+
+        if (!userId) {
+            return NextResponse.json({ error: "userId is required" }, { status: 400 });
+        }
+
         const threads = await prisma.thread.findMany({
+            where: { userId },
             orderBy: { createdAt: 'asc' },
         });
         return NextResponse.json(threads);
@@ -15,7 +23,11 @@ export async function GET() {
 
 export async function POST(request: Request) {
     try {
-        const { title, parentId, forkedFromMsgId, profileId } = await request.json();
+        const { title, parentId, forkedFromMsgId, profileId, userId } = await request.json();
+
+        if (!userId) {
+            return NextResponse.json({ error: "userId is required" }, { status: 400 });
+        }
 
         // If forking (has parentId) and no profileId provided, inherit from parent
         let finalProfileId = profileId;
@@ -32,7 +44,8 @@ export async function POST(request: Request) {
                 title: title || 'New Chat',
                 parentId,
                 forkedFromMsgId,
-                profileId: finalProfileId
+                profileId: finalProfileId,
+                userId: userId
             }
         });
 

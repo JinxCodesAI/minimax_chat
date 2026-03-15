@@ -26,6 +26,7 @@ model Profile {
 model Thread {
   id              String   @id @default(uuid())
   title           String
+  userId          String?
   parentId        String?
   forkedFromMsgId String?
   profileId       String?

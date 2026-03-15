@@ -19,6 +19,7 @@ export default function Layout() {
     const [selectedClarification, setSelectedClarification] = useState<any>(null);
     const [touchStart, setTouchStart] = useState<number | null>(null);
     const [touchEnd, setTouchEnd] = useState<number | null>(null);
+    const [userId, setUserId] = useState<string | null>(null);
     const currentThreadIdRef = useRef<string | null>(null);
 
     // Keep ref in sync with state
@@ -26,16 +27,16 @@ export default function Layout() {
         currentThreadIdRef.current = currentThreadId;
     }, [currentThreadId]);
 
-    const fetchThreads = async () => {
-        const res = await fetch("/api/threads");
+    const fetchThreads = async (uid: string) => {
+        const res = await fetch(`/api/threads?userId=${uid}`);
         if (res.ok) {
             setThreads(await res.json());
         }
     };
 
-    const loadThread = async (id: string) => {
+    const loadThread = async (id: string, uid: string) => {
         setCurrentThreadId(id);
-        const res = await fetch(`/api/threads/${id}`);
+        const res = await fetch(`/api/threads/${id}?userId=${uid}`);
         if (res.ok) {
             const data = await res.json();
             setCurrentThread(data);
@@ -51,23 +52,31 @@ export default function Layout() {
     };
 
     useEffect(() => {
-        fetchThreads();
+        let uid = localStorage.getItem("userId");
+        if (!uid) {
+            uid = crypto.randomUUID();
+            localStorage.setItem("userId", uid);
+        }
+        setUserId(uid);
+        fetchThreads(uid);
         fetchProfiles();
     }, []);
 
     const handleNewThread = async (profileId?: string) => {
+        if (!userId) return;
         const res = await fetch("/api/threads", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 title: "New Chat",
-                profileId: profileId
+                profileId: profileId,
+                userId: userId
             }),
         });
         if (res.ok) {
             const newThread = await res.json();
             setThreads([...threads, newThread]);
-            loadThread(newThread.id);
+            loadThread(newThread.id, userId);
         }
     };
 
@@ -110,7 +119,7 @@ export default function Layout() {
                     );
                     
                     // Refresh thread list to show updated title (if first message)
-                    fetchThreads();
+                    fetchThreads(userId!);
                 }
             } else {
                 const errorData = await res.json();
@@ -183,7 +192,7 @@ export default function Layout() {
     };
 
     const handleFork = async (messageId: string) => {
-        if (!currentThreadId) return;
+        if (!currentThreadId || !userId) return;
 
         // Find message content to use as title
         const msg = messages.find(m => m.id === messageId);
@@ -196,14 +205,15 @@ export default function Layout() {
                 title: `Fork: ${titleSnippet}`,
                 parentId: currentThreadId,
                 forkedFromMsgId: messageId,
-                profileId: currentThread?.profileId
+                profileId: currentThread?.profileId,
+                userId: userId
             }),
         });
 
         if (res.ok) {
             const newThread = await res.json();
-            await fetchThreads();
-            await loadThread(newThread.id);
+            await fetchThreads(userId);
+            await loadThread(newThread.id, userId);
         }
     };
 
@@ -334,8 +344,9 @@ export default function Layout() {
     };
 
     const handleDeleteThread = async (id: string) => {
+        if (!userId) return;
         try {
-            const res = await fetch(`/api/threads/${id}`, {
+            const res = await fetch(`/api/threads/${id}?userId=${userId}`, {
                 method: 'DELETE'
             });
             if (res.ok) {
@@ -344,7 +355,7 @@ export default function Layout() {
                     setCurrentThread(null);
                     setMessages([]);
                 }
-                await fetchThreads();
+                await fetchThreads(userId);
             }
         } catch (e) {
             console.error("Failed to delete thread", e);
@@ -367,7 +378,7 @@ export default function Layout() {
                 <Sidebar
                     currentThreadId={currentThreadId}
                     onSelectThread={(id) => {
-                        loadThread(id);
+                        if (userId) loadThread(id, userId);
                         setActivePane('chat');
                     }}
                     onNewThread={(pid) => {

@@ -4,6 +4,12 @@ import prisma from '@/lib/prisma';
 export async function GET(request: Request, { params }: { params: { id: string } }) {
     try {
         const threadId = params.id;
+        const { searchParams } = new URL(request.url);
+        const userId = searchParams.get('userId');
+
+        if (!userId) {
+            return NextResponse.json({ error: "userId is required" }, { status: 400 });
+        }
 
         // Fetch the thread, its messages, and clarifications attached to those messages
         const thread = await prisma.thread.findUnique({
@@ -22,6 +28,10 @@ export async function GET(request: Request, { params }: { params: { id: string }
             return NextResponse.json({ error: "Thread not found" }, { status: 404 });
         }
 
+        if (thread.userId !== userId) {
+            return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+        }
+
         return NextResponse.json(thread);
     } catch (error) {
         console.error("Failed to fetch thread", error);
@@ -32,6 +42,25 @@ export async function GET(request: Request, { params }: { params: { id: string }
 export async function DELETE(request: Request, { params }: { params: { id: string } }) {
     try {
         const threadId = params.id;
+        const { searchParams } = new URL(request.url);
+        const userId = searchParams.get('userId');
+
+        if (!userId) {
+            return NextResponse.json({ error: "userId is required" }, { status: 400 });
+        }
+
+        const thread = await prisma.thread.findUnique({
+            where: { id: threadId },
+            select: { userId: true }
+        });
+
+        if (!thread) {
+            return NextResponse.json({ error: "Thread not found" }, { status: 404 });
+        }
+
+        if (thread.userId !== userId) {
+            return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+        }
 
         // Prisma onDelete: Cascade will handle deleting associated messages and clarifications
         await prisma.thread.delete({
