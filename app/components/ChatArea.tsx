@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { Send, GitFork, MessageCircleQuestion, Trash2, Plus, Menu, Wand2 } from "lucide-react";
+import { Send, GitFork, MessageCircleQuestion, Trash2, Plus, Menu, Wand2, Edit2, Check, X } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
@@ -63,6 +63,7 @@ type ChatAreaProps = {
     onClarify: (messageId: string, fragment: string, question: string, fragmentEnd: number) => void;
     onRefine: (messageId: string, fragment: string, guidance: string, fragmentEnd: number) => void;
     onDeleteClarification: (clarificationId: string) => void;
+    onEditMessage: (messageId: string, content: string) => void;
     isSending: boolean;
     clarifyingMsgIds?: Set<string>;
     selectedClarification: Clarification | null;
@@ -74,16 +75,17 @@ export default function ChatArea({
     threadId,
     messages,
     onSendMessage,
+    onNewThread,
     onFork,
     onClarify,
     onRefine,
     onDeleteClarification,
+    onEditMessage,
     isSending,
     clarifyingMsgIds,
     selectedClarification,
     onSelectClarification,
     onToggleSidebar,
-    onNewThread
 }: ChatAreaProps) {
     const [input, setInput] = useState("");
     const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -93,6 +95,17 @@ export default function ChatArea({
     const [selectionInput, setSelectionInput] = useState("");
     const [selectionCoords, setSelectionCoords] = useState<{ top: number; left: number } | null>(null);
     const [selectionFraction, setSelectionFraction] = useState(0);
+    const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
+    const [editContent, setEditContent] = useState("");
+    const editTextareaRef = useRef<HTMLTextAreaElement>(null);
+
+    // Auto-resize textarea
+    useEffect(() => {
+        if (editingMessageId && editTextareaRef.current) {
+            editTextareaRef.current.style.height = 'auto';
+            editTextareaRef.current.style.height = editTextareaRef.current.scrollHeight + 'px';
+        }
+    }, [editContent, editingMessageId]);
 
     // Auto-scroll to bottom
     useEffect(() => {
@@ -223,6 +236,24 @@ export default function ChatArea({
         }
     };
 
+    const handleStartEdit = (msg: Message) => {
+        setEditingMessageId(msg.id);
+        setEditContent(msg.content);
+    };
+
+    const handleCancelEdit = () => {
+        setEditingMessageId(null);
+        setEditContent("");
+    };
+
+    const handleConfirmEdit = (messageId: string) => {
+        if (editContent.trim()) {
+            onEditMessage(messageId, editContent);
+        }
+        setEditingMessageId(null);
+        setEditContent("");
+    };
+
     const renderMessage = (msg: Message) => {
         let messageContent = msg.content;
         const unplacedClarifications: any[] = [];
@@ -266,25 +297,62 @@ export default function ChatArea({
             >
                 <div className="message-bubble" data-id={msg.id}>
                     <div className="message-content markdown-body">
-                        <ReactMarkdown
-                            remarkPlugins={[remarkGfm]}
-                            rehypePlugins={[rehypeRaw]}
-                        >
-                            {messageContent}
-                        </ReactMarkdown>
+                        {editingMessageId === msg.id ? (
+                            <div className={`edit-container ${msg.role}`}>
+                                <textarea
+                                    ref={editTextareaRef}
+                                    className="edit-textarea"
+                                    value={editContent}
+                                    onChange={(e) => setEditContent(e.target.value)}
+                                    autoFocus
+                                />
+                                <div className="edit-actions">
+                                    <button 
+                                        className="edit-action-btn confirm" 
+                                        onClick={() => handleConfirmEdit(msg.id)}
+                                        title="Confirm"
+                                    >
+                                        <Check size={16} />
+                                    </button>
+                                    <button 
+                                        className="edit-action-btn cancel" 
+                                        onClick={handleCancelEdit}
+                                        title="Cancel"
+                                    >
+                                        <X size={16} />
+                                    </button>
+                                </div>
+                            </div>
+                        ) : (
+                            <ReactMarkdown
+                                remarkPlugins={[remarkGfm]}
+                                rehypePlugins={[rehypeRaw]}
+                            >
+                                {messageContent}
+                            </ReactMarkdown>
+                        )}
                     </div>
 
-                    {/* Actions (Fork, Clarify helper) */}
-                    {msg.role === 'assistant' && (
+                    {/* Actions (Fork, Clarify helper, Edit) */}
+                    {!editingMessageId && (
                         <div className="message-actions">
                             <button
-                                className="action-btn"
-                                onClick={(e) => { e.stopPropagation(); onFork(msg.id); }}
-                                aria-label={`Fork conversation from message: ${msg.content.substring(0, 30)}...`}
-                                title="Fork conversation from here"
+                                className="action-btn edit-btn"
+                                onClick={(e) => { e.stopPropagation(); handleStartEdit(msg); }}
+                                title="Edit message"
                             >
-                                <GitFork size={14} aria-hidden="true" /> Fork
+                                <Edit2 size={14} aria-hidden="true" /> Edit
                             </button>
+                            {msg.role === 'assistant' && (
+                                <button
+                                    className="action-btn"
+                                    onClick={(e) => { e.stopPropagation(); onFork(msg.id); }}
+                                    aria-label={`Fork conversation from message: ${msg.content.substring(0, 30)}...`}
+                                    title="Fork conversation from here"
+                                >
+                                    <GitFork size={14} aria-hidden="true" /> Fork
+                                </button>
+                            )}
                         </div>
                     )}
 

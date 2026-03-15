@@ -242,6 +242,28 @@ export default function Layout() {
         }
     };
 
+    const handleEditMessage = async (messageId: string, content: string) => {
+        try {
+            const res = await fetch(`/api/messages/${messageId}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ content }),
+            });
+
+            if (res.ok) {
+                const updatedMessage = await res.json();
+                setMessages(prev => prev.map(m =>
+                    m.id === messageId ? updatedMessage : m
+                ));
+            } else {
+                alert("Failed to update message");
+            }
+        } catch (e) {
+            console.error("Failed to edit message", e);
+            alert("Failed to edit message");
+        }
+    };
+
     const handleDeleteClarification = async (clarificationId: string) => {
         try {
             const res = await fetch(`/api/clarify/${clarificationId}`, {
@@ -322,6 +344,7 @@ export default function Layout() {
                     onClarify={handleClarify}
                     onRefine={handleRefine}
                     onDeleteClarification={handleDeleteClarification}
+                    onEditMessage={handleEditMessage}
                     isSending={sendingThreadIds.has(currentThreadId ?? '')}
                     clarifyingMsgIds={new Set([...Array.from(clarifyingMsgIds), ...Array.from(refiningMsgIds)])}
                     selectedClarification={selectedClarification}

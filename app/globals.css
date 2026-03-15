@@ -1707,3 +1707,102 @@ select:focus-visible {
     font-size: 0.8rem;
   }
 }
+
+/* Edit Message Styles Refined */
+.edit-container {
+  display: flex;
+  flex-direction: column;
+  width: calc(100% + 2.5rem); /* Reclaim padding space from the bubble horizontally */
+  margin: -1rem -1.25rem; /* Pull back against the bubble padding */
+  padding: 1rem 1.25rem; /* Re-apply padding inside the container so text isn't flushed against edge */
+  box-sizing: border-box;
+}
+
+.message-bubble:has(.edit-container) {
+  width: 100%; /* Ensure bubble expands when editing */
+  /* Remove max-width: 100% override as it breaks layout */
+}
+
+.edit-textarea {
+  width: 100%;
+  background: rgba(0, 0, 0, 0.1);
+  border: 1px dashed rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  color: inherit;
+  padding: 0.75rem; /* Equal padding on all sides of the textarea itself */
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  resize: none;
+  overflow: hidden;
+  box-sizing: border-box; 
+  transition: border-color 0.2s, background 0.2s;
+  margin: 0;
+}
+
+.user .edit-textarea {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.edit-textarea:focus {
+  outline: none;
+  border-color: var(--accent-color);
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.user .edit-textarea:focus {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.edit-action-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.user .edit-action-btn {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.edit-action-btn.confirm {
+  color: #2ea043;
+}
+
+.user .edit-action-btn.confirm {
+  color: #a6f3b1; /* Lighter green for blue background */
+}
+
+.edit-action-btn.cancel {
+  color: #f85149;
+}
+
+.user .edit-action-btn.cancel {
+  color: #ffa19a; /* Lighter red for blue background */
+}
+
+.edit-action-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+  transform: translateY(-1px);
+}
+
+.action-btn.edit-btn:hover {
+  color: var(--accent-color);
+  background: rgba(49, 130, 206, 0.1);
+}
