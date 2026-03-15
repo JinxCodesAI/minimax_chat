@@ -82,43 +82,42 @@ export default function Layout() {
         setSendingThreadIds(prev => new Set(prev).add(threadId));
 
         try {
-            // Save user message to DB
-            await fetch("/api/messages", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ threadId, role: "user", content }),
-            });
-
-            // Prepare context for AI
-            const allMsgs = [...messages, newUserMsg].map(m => ({
-                role: m.role,
-                content: m.content
-            }));
-
-            // Call Chat API
+            // Call Chat API - backend handles persistence
             const res = await fetch("/api/chat", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ messages: allMsgs, threadId }),
+                body: JSON.stringify({ threadId, content }),
             });
 
             if (res.ok) {
                 const data = await res.json();
-                const aiContent = data.message.content;
-
-                // Save AI message to DB (always — correctness)
-                await fetch("/api/messages", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ threadId, role: "assistant", content: aiContent }),
-                });
-
+                
                 // Only update UI if still viewing this thread
                 if (currentThreadIdRef.current === threadId) {
-                    loadThread(threadId);
+                    // Replace optimistic user message with saved one (has real ID)
+                    // Append assistant message directly
+                    const savedUserMsg = data.savedUserMessage;
+                    const assistantMsg = data.message;
+                    
+                    setMessages(prev => 
+                        prev.map(m => 
+                            m.id === tempUserId 
+                                ? { ...savedUserMsg }
+                                : m
+                        ).concat(assistantMsg)
+                    );
+                    
+                    // Refresh thread list to show updated title (if first message)
+                    fetchThreads();
                 }
             } else {
-                alert("Minimax Error. Ensure your API key is configured in Settings.");
+                const errorData = await res.json();
+                // If we got savedUserMessage info, we could show retry option
+                if (res.status >= 500) {
+                    alert("Minimax Error. Ensure your API key is configured in Settings.");
+                } else {
+                    alert(errorData.error || "Failed to get response");
+                }
             }
         } catch (e) {
             console.error(e);
