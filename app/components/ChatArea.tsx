@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { Send, GitFork, MessageCircleQuestion, Trash2, Plus, Menu, Wand2, Edit2, Check, X, RotateCcw } from "lucide-react";
+import { Send, GitFork, MessageCircleQuestion, Trash2, Plus, Menu, Wand2, Edit2, Check, X, RotateCcw, ArrowUp } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
@@ -65,7 +65,9 @@ type ChatAreaProps = {
     onRefine: (messageId: string, fragment: string, guidance: string, fragmentEnd: number) => void;
     onDeleteClarification: (clarificationId: string) => void;
     onEditMessage: (messageId: string, content: string) => void;
+    onRemoveOlder: (messageId: string) => void;
     isSending: boolean;
+    currentThread: any;
     clarifyingMsgIds?: Set<string>;
     selectedClarification: Clarification | null;
     onSelectClarification: (c: Clarification | null) => void;
@@ -83,7 +85,9 @@ export default function ChatArea({
     onRefine,
     onDeleteClarification,
     onEditMessage,
+    onRemoveOlder,
     isSending,
+    currentThread,
     clarifyingMsgIds,
     selectedClarification,
     onSelectClarification,
@@ -100,6 +104,7 @@ export default function ChatArea({
     const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
     const [editContent, setEditContent] = useState("");
     const editTextareaRef = useRef<HTMLTextAreaElement>(null);
+    const [removingOlderMsgId, setRemovingOlderMsgId] = useState<string | null>(null);
 
     // Auto-resize textarea
     useEffect(() => {
@@ -119,7 +124,7 @@ export default function ChatArea({
         const handleSelection = () => {
             const sel = window.getSelection();
             const text = sel?.toString();
-            
+
             if (text && text.trim().length > 0) {
                 // Ignore selection if inside an input or textarea
                 if (sel?.anchorNode?.parentElement?.closest('input, textarea')) return;
@@ -131,16 +136,16 @@ export default function ChatArea({
                     if (el) {
                         const messageId = el.getAttribute('data-id');
                         setActiveMessageId(messageId);
-                        
+
                         const range = sel.getRangeAt(0);
                         const rect = range.getBoundingClientRect();
-                        
+
                         // Use a small delay for touch devices to ensure the selection is finalized
                         setSelectionCoords({
                             top: rect.top + window.scrollY - 15,
                             left: rect.left + window.scrollX + (rect.width / 2)
                         });
-                        
+
                         // Compute selection fraction for position disambiguation
                         try {
                             const msgContentEl = el.querySelector('.message-content');
@@ -224,13 +229,13 @@ export default function ChatArea({
             // For clarify we need fragmentEnd. For refine, the LLM will determine unique markers.
             const fragmentEnd = msg ? findBestFragmentEnd(msg.content, selectedText, selectionFraction) : -1;
             const end = fragmentEnd >= 0 ? fragmentEnd : 0;
-            
+
             if (selectionMode === "clarify") {
                 onClarify(activeMessageId, selectedText, selectionInput, end);
             } else if (selectionMode === "refine") {
                 onRefine(activeMessageId, selectedText, selectionInput, end);
             }
-            
+
             setSelectionMode(null);
             setSelectionInput("");
             setSelectedText("");
@@ -256,7 +261,7 @@ export default function ChatArea({
         setEditContent("");
     };
 
-    const renderMessage = (msg: Message) => {
+    const renderMessage = (msg: Message, index: number) => {
         let messageContent = msg.content;
         const unplacedClarifications: any[] = [];
 
@@ -309,15 +314,15 @@ export default function ChatArea({
                                     autoFocus
                                 />
                                 <div className="edit-actions">
-                                    <button 
-                                        className="edit-action-btn confirm" 
+                                    <button
+                                        className="edit-action-btn confirm"
                                         onClick={() => handleConfirmEdit(msg.id)}
                                         title="Confirm"
                                     >
                                         <Check size={16} />
                                     </button>
-                                    <button 
-                                        className="edit-action-btn cancel" 
+                                    <button
+                                        className="edit-action-btn cancel"
                                         onClick={handleCancelEdit}
                                         title="Cancel"
                                     >
@@ -353,6 +358,15 @@ export default function ChatArea({
                                     title="Retry from this message"
                                 >
                                     <RotateCcw size={16} aria-hidden="true" /> Retry
+                                </button>
+                            )}
+                            {msg.role === 'user' && index > 0 && (
+                                <button
+                                    className="action-btn"
+                                    onClick={(e) => { e.stopPropagation(); setRemovingOlderMsgId(msg.id); }}
+                                    title="Remove older messages"
+                                >
+                                    <ArrowUp size={16} aria-hidden="true" /> Remove older
                                 </button>
                             )}
                             {msg.role === 'assistant' && (
@@ -444,7 +458,7 @@ export default function ChatArea({
                     </div>
                 </header>
                 <div className="messages-container" role="log" aria-label="Chat messages" aria-live="polite">
-                    {messages.map(msg => renderMessage(msg))}
+                    {messages.map((msg, idx) => renderMessage(msg, idx))}
 
                     {isSending && (
                         <div className="message-wrapper assistant loading">
@@ -477,7 +491,7 @@ export default function ChatArea({
 
             {/* Floating Selection Menu */}
             {selectionCoords && !selectionMode && (
-                <div 
+                <div
                     className="floating-selection-menu"
                     style={{
                         top: selectionCoords.top,
@@ -522,31 +536,64 @@ export default function ChatArea({
                             <form onSubmit={handleSelectionSubmit} className="modal-form">
                                 <div className="form-group">
                                     <label>
-                                        {selectionMode === "clarify" 
-                                            ? "What would you like to clarify?" 
+                                        {selectionMode === "clarify"
+                                            ? "What would you like to clarify?"
                                             : "How should I improve this?"}
                                     </label>
                                     <textarea
                                         autoFocus
                                         value={selectionInput}
                                         onChange={(e) => setSelectionInput(e.target.value)}
-                                        placeholder={selectionMode === "clarify" 
-                                            ? "Ask a question about this part..." 
+                                        placeholder={selectionMode === "clarify"
+                                            ? "Ask a question about this part..."
                                             : "E.g. make it more formal, simpler..."}
                                         rows={3}
                                     />
                                 </div>
                                 <div className="modal-actions">
                                     <button type="button" className="cancel-btn" onClick={() => { setSelectionMode(null); setSelectionInput(""); }}>Cancel</button>
-                                    <button 
-                                        type="submit" 
-                                        className={`submit-btn ${selectionMode}-btn`} 
+                                    <button
+                                        type="submit"
+                                        className={`submit-btn ${selectionMode}-btn`}
                                         disabled={!selectionInput.trim()}
                                     >
                                         {selectionMode === "clarify" ? "Ask Question" : "Refine"}
                                     </button>
                                 </div>
                             </form>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Remove Older Confirmation Modal */}
+            {removingOlderMsgId && (
+                <div className="modal-overlay" onClick={() => setRemovingOlderMsgId(null)}>
+                    <div className="modal-content selection-modal" onClick={e => e.stopPropagation()}>
+                        <div className="modal-header">
+                            <h3>Confirm Deletion</h3>
+                            <button className="close-btn" onClick={() => setRemovingOlderMsgId(null)}>✕</button>
+                        </div>
+                        <div className="modal-body">
+                            <p style={{ marginBottom: '16px' }}>
+                                This operation will delete old messages and can't be reversed.
+                                {currentThread?.parentId
+                                    ? " This change will affect only this fork."
+                                    : " Consider forking before proceeding."}
+                            </p>
+                            <div className="modal-actions">
+                                <button type="button" className="cancel-btn" onClick={() => setRemovingOlderMsgId(null)}>Cancel</button>
+                                <button
+                                    type="button"
+                                    className="submit-btn clarify-btn"
+                                    onClick={() => {
+                                        onRemoveOlder(removingOlderMsgId);
+                                        setRemovingOlderMsgId(null);
+                                    }}
+                                >
+                                    Confirm
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>

@@ -12,8 +12,12 @@ export async function GET(request: Request, { params }: { params: { id: string }
         }
 
         // Fetch the thread, its messages, and clarifications attached to those messages
-        const thread = await prisma.thread.findUnique({
-            where: { id: threadId },
+        // Use findFirst with userId for security and to avoid type inference issues
+        const thread = await prisma.thread.findFirst({
+            where: { 
+                id: threadId,
+                userId: userId
+            },
             include: {
                 messages: {
                     orderBy: { sequenceNumber: 'asc' },
@@ -26,10 +30,6 @@ export async function GET(request: Request, { params }: { params: { id: string }
 
         if (!thread) {
             return NextResponse.json({ error: "Thread not found" }, { status: 404 });
-        }
-
-        if (thread.userId !== userId) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
         }
 
         return NextResponse.json(thread);
@@ -49,17 +49,16 @@ export async function DELETE(request: Request, { params }: { params: { id: strin
             return NextResponse.json({ error: "userId is required" }, { status: 400 });
         }
 
-        const thread = await prisma.thread.findUnique({
-            where: { id: threadId },
-            select: { userId: true }
+        const thread = await prisma.thread.findFirst({
+            where: { 
+                id: threadId,
+                userId: userId
+            },
+            select: { id: true }
         });
 
         if (!thread) {
             return NextResponse.json({ error: "Thread not found" }, { status: 404 });
-        }
-
-        if (thread.userId !== userId) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
         }
 
         // Prisma onDelete: Cascade will handle deleting associated messages and clarifications

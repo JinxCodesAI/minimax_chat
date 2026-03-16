@@ -343,6 +343,35 @@ export default function Layout() {
         }
     };
 
+    const handleRemoveOlder = async (messageId: string) => {
+        if (!currentThreadId || !userId) return;
+        try {
+            const res = await fetch("/api/messages/remove-older", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    threadId: currentThreadId,
+                    messageId,
+                    userId
+                }),
+            });
+
+            if (res.ok) {
+                // Find message index and remove all preceding messages
+                const msgIndex = messages.findIndex(m => m.id === messageId);
+                if (msgIndex !== -1) {
+                    setMessages(messages.slice(msgIndex));
+                }
+            } else {
+                const err = await res.json();
+                alert(err.error || "Failed to remove older messages");
+            }
+        } catch (e) {
+            console.error("Failed to remove older messages", e);
+            alert("Failed to remove older messages");
+        }
+    };
+
     const handleDeleteThread = async (id: string) => {
         if (!userId) return;
         try {
@@ -401,6 +430,7 @@ export default function Layout() {
                 )}
                 <ChatArea
                     threadId={currentThreadId}
+                    currentThread={currentThread}
                     messages={messages}
                     onSendMessage={handleSendMessage}
                     onNewThread={() => handleNewThread()}
@@ -410,6 +440,7 @@ export default function Layout() {
                     onRefine={handleRefine}
                     onDeleteClarification={handleDeleteClarification}
                     onEditMessage={handleEditMessage}
+                    onRemoveOlder={handleRemoveOlder}
                     isSending={sendingThreadIds.has(currentThreadId ?? '')}
                     clarifyingMsgIds={new Set([...Array.from(clarifyingMsgIds), ...Array.from(refiningMsgIds)])}
                     selectedClarification={selectedClarification}
