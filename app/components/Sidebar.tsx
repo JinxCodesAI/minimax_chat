@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Plus, MessageSquare, ChevronRight, ChevronDown, Trash2, X } from "lucide-react";
+import { Plus, MessageSquare, ChevronRight, ChevronDown, Trash2, X, Settings } from "lucide-react";
 import { Profile } from "@/lib/types";
 
 type Thread = {
@@ -19,9 +19,10 @@ type SidebarProps = {
     threads: Thread[];
     profiles: Profile[];
     onClose?: () => void;
+    onOpenSettings: () => void;
 };
 
-export default function Sidebar({ currentThreadId, onSelectThread, onNewThread, onDeleteThread, threads, profiles, onClose }: SidebarProps) {
+export default function Sidebar({ currentThreadId, onSelectThread, onNewThread, onDeleteThread, threads, profiles, onClose, onOpenSettings }: SidebarProps) {
     // Build a tree structure
     const buildTree = (threadsList: Thread[], parentId: string | null = null): any[] => {
         return threadsList
@@ -119,14 +120,25 @@ export default function Sidebar({ currentThreadId, onSelectThread, onNewThread, 
                         </button>
                     )}
                 </div>
-                <button
-                    onClick={() => onNewThread(selectedProfileId)}
-                    className="new-chat-btn"
-                    disabled={!selectedProfileId}
-                >
-                    <Plus size={16} />
-                    <span>New Chat</span>
-                </button>
+                <div style={{ display: 'flex', gap: '8px', width: '100%' }}>
+                    <button
+                        onClick={() => onNewThread(selectedProfileId)}
+                        className="new-chat-btn"
+                        style={{ flex: 1 }}
+                        disabled={!selectedProfileId}
+                    >
+                        <Plus size={16} />
+                        <span>New Chat</span>
+                    </button>
+                    <button
+                        onClick={onOpenSettings}
+                        className="sidebar-settings-btn"
+                        title="User Settings"
+                        aria-label="Open User Settings"
+                    >
+                        <Settings size={20} />
+                    </button>
+                </div>
             </div>
 
             <div className="sidebar-threads">

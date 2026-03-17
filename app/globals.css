@@ -603,6 +603,27 @@ body {
   background: rgba(255, 255, 255, 0.05);
 }
 
+.sidebar-settings-btn {
+  background: transparent;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  color: var(--text-muted);
+  width: 42px;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.sidebar-settings-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-main);
+  border-color: var(--text-muted);
+  transform: rotate(30deg);
+}
+
 .sidebar-threads {
   flex: 1;
   overflow-y: auto;

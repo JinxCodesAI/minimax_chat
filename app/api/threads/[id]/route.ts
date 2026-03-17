@@ -20,6 +20,7 @@ export async function GET(request: Request, { params }: { params: { id: string }
             },
             include: {
                 messages: {
+                    where: { isHidden: false },
                     orderBy: { sequenceNumber: 'asc' },
                     include: {
                         clarifications: true

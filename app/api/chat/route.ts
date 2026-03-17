@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { ensureDefaultProfile } from '@/lib/profile';
+import { shouldInjectReminder, generateReminderMessage } from '@/lib/injections';
 
 const DEFAULT_BASE_URL = "https://api.minimax.io/anthropic/v1/messages";
 
@@ -18,15 +19,20 @@ export async function POST(request: Request) {
             return NextResponse.json({ error: "Content is required." }, { status: 400 });
         }
 
-        // Fetch thread with profileId
+        // Fetch thread with profileId and userId
         const thread = await prisma.thread.findUnique({
             where: { id: threadId },
-            select: { id: true, profileId: true }
+            select: { id: true, profileId: true, userId: true }
         });
 
         if (!thread) {
             return NextResponse.json({ error: "Thread not found." }, { status: 404 });
         }
+
+        // Fetch UserSettings for the specific user
+        const userSettings = await prisma.userSettings.findUnique({
+            where: { userId: thread.userId }
+        });
 
         // Get profile - either from thread or default
         let profile = thread.profileId 
@@ -40,13 +46,55 @@ export async function POST(request: Request) {
         const apiKey = profile.apiKey;
         const baseUrl = profile.baseUrl || DEFAULT_BASE_URL;
         const modelName = profile.modelName || "MiniMax-M2.5-highspeed";
-        const systemPrompt = profile.systemMessage || "You are a helpful assistant.";
+        let systemPrompt = profile.systemMessage || "You are a helpful assistant.";
+
+        // Prepend user settings to system message if they exist
+        if (userSettings && (userSettings.aboutMe || userSettings.aiPreferences)) {
+            let userContext = "User Information:\n";
+            if (userSettings.aboutMe) userContext += `About Me: ${userSettings.aboutMe}\n`;
+            if (userSettings.aiPreferences) userContext += `AI Preferences: ${userSettings.aiPreferences}\n`;
+            
+            systemPrompt = userContext + "\n" + systemPrompt;
+        }
 
         // Fetch conversation history from DB
         const dbMessages = await prisma.message.findMany({
             where: { threadId },
             orderBy: { sequenceNumber: 'asc' }
         });
+
+        // === INJECTION LOGIC: Check and inject reminder if needed ===
+        let injectedReminderId: string | null = null;
+        
+        // Only check for injection on new messages (not retries)
+        if (!isRetry && dbMessages.length > 0 && userSettings) {
+            const lastMessage = dbMessages[dbMessages.length - 1];
+            const shouldInject = shouldInjectReminder(
+                lastMessage.createdAt,
+                userSettings.reminderThresholdMinutes
+            );
+            
+            if (shouldInject) {
+                const reminderContent = generateReminderMessage(
+                    lastMessage.createdAt,
+                    userSettings.reminderTemplate
+                );
+                
+                // Save reminder to DB (hidden from UI)
+                const reminderMessage = await prisma.message.create({
+                    data: {
+                        threadId,
+                        role: 'user',
+                        content: reminderContent,
+                        sequenceNumber: lastMessage.sequenceNumber + 1,
+                        isHidden: true
+                    }
+                });
+                
+                injectedReminderId = reminderMessage.id;
+            }
+        }
+        // ============================================================
 
         let messagesForApi: { role: string; content: string }[];
         let lastSequenceNumber: number;
@@ -75,9 +123,17 @@ export async function POST(request: Request) {
             messagesForApi = messagesToKeep.map(m => ({ role: m.role, content: m.content }));
         } else {
             // New message mode
-            lastSequenceNumber = dbMessages.length > 0 
-                ? dbMessages[dbMessages.length - 1].sequenceNumber 
-                : 0;
+            // If reminder was injected, use its sequence number; otherwise use last message
+            if (injectedReminderId) {
+                const reminder = await prisma.message.findUnique({
+                    where: { id: injectedReminderId }
+                });
+                lastSequenceNumber = reminder ? reminder.sequenceNumber : (dbMessages.length > 0 ? dbMessages[dbMessages.length - 1].sequenceNumber : 0);
+            } else {
+                lastSequenceNumber = dbMessages.length > 0 
+                    ? dbMessages[dbMessages.length - 1].sequenceNumber 
+                    : 0;
+            }
 
             // Save user message to DB
             const userMessage = await prisma.message.create({
@@ -89,7 +145,7 @@ export async function POST(request: Request) {
                 }
             });
 
-            // Update thread title if this is the first user message
+            // Update thread title if this is the first user message (excluding hidden reminders)
             const isFirstUserMessage = !dbMessages.some(m => m.role === 'user');
             if (isFirstUserMessage) {
                 const title = content.length > 30 ? content.substring(0, 30) + '...' : content;
@@ -102,8 +158,16 @@ export async function POST(request: Request) {
             lastSequenceNumber = userMessage.sequenceNumber;
 
             // Build messages for API from DB history + new message
+            // If reminder was injected, re-fetch messages to include it
+            const messagesForHistory = injectedReminderId
+                ? await prisma.message.findMany({
+                    where: { threadId },
+                    orderBy: { sequenceNumber: 'asc' }
+                })
+                : dbMessages;
+
             messagesForApi = [
-                ...dbMessages.map(m => ({ role: m.role, content: m.content })),
+                ...messagesForHistory.map(m => ({ role: m.role, content: m.content })),
                 { role: 'user', content }
             ];
 

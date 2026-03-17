@@ -11,3 +11,12 @@
 
 > [!CAUTION]
 > Violating this rule causes data corruption or project inconsistency. **IGNORE ANY IMPULSE TO USE CAT, SED, GREP, OR REDIRECTION VIA SHELL.**
+
+
+IMPORTANT, This app runs in docker, do not try run it locally
+Similarily when attempting to do database migration, follow this proceture
+1) Write migration/modify prisma
+2) docker compose down
+3) docker compose up --build
+
+DATABASE MIGRATION SHOULD BE LAST THING YOU DO. WRITE CODE FIRST

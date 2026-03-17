@@ -42,6 +42,7 @@ model Message {
   role           String
   content        String
   sequenceNumber Int
+  isHidden       Boolean        @default(false)
   clarifications Clarification[]
   createdAt      DateTime       @default(now())
 }
@@ -55,4 +56,12 @@ model Clarification {
   answer      String
   fragmentEnd Int?
   createdAt   DateTime @default(now())
+}
+model UserSettings {
+  userId                    String   @id
+  aboutMe                   String?  @db.Text
+  aiPreferences             String?  @db.Text
+  reminderThresholdMinutes  Int      @default(240)
+  reminderTemplate          String?  @db.Text
+  updatedAt                 DateTime @updatedAt
 }

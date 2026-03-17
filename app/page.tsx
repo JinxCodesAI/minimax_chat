@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import Sidebar from "./components/Sidebar";
 import ChatArea from "./components/ChatArea";
+import UserSettingsModal from "./components/UserSettingsModal";
 import { Trash2, GitFork } from "lucide-react";
 import { Profile } from "@/lib/types";
 
@@ -20,6 +21,7 @@ export default function Layout() {
     const [touchStart, setTouchStart] = useState<number | null>(null);
     const [touchEnd, setTouchEnd] = useState<number | null>(null);
     const [userId, setUserId] = useState<string | null>(null);
+    const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const currentThreadIdRef = useRef<string | null>(null);
 
     // Keep ref in sync with state
@@ -418,6 +420,7 @@ export default function Layout() {
                     threads={threads}
                     profiles={profiles}
                     onClose={() => setActivePane('chat')}
+                    onOpenSettings={() => setIsSettingsOpen(true)}
                 />
             </div>
             
@@ -495,6 +498,14 @@ export default function Layout() {
                         </div>
                     </div>
                 </div>
+            )}
+
+            {userId && (
+                <UserSettingsModal
+                    userId={userId}
+                    isOpen={isSettingsOpen}
+                    onClose={() => setIsSettingsOpen(false)}
+                />
             )}
         </div>
     );
