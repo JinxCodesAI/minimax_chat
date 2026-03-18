@@ -1234,6 +1234,12 @@ select:focus-visible {
   }
 }
 
+/* Hourglass cursor during processing */
+body.processing,
+body.processing * {
+  cursor: wait !important;
+}
+
 .message-content {
   overflow-wrap: break-word;
 }

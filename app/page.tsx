@@ -24,6 +24,21 @@ export default function Layout() {
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const currentThreadIdRef = useRef<string | null>(null);
 
+    // Update body cursor class when loading state changes
+    useEffect(() => {
+        const isProcessing = sendingThreadIds.size > 0 || clarifyingMsgIds.size > 0 || refiningMsgIds.size > 0;
+        if (isProcessing) {
+            document.body.classList.add('processing');
+        } else {
+            document.body.classList.remove('processing');
+        }
+        
+        // Cleanup on unmount
+        return () => {
+            document.body.classList.remove('processing');
+        };
+    }, [sendingThreadIds, clarifyingMsgIds, refiningMsgIds]);
+
     // Keep ref in sync with state
     useEffect(() => {
         currentThreadIdRef.current = currentThreadId;
